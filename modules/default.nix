@@ -38,6 +38,12 @@ in
             default = "%t/confinement/${name}.service";
           };
 
+          options.bindEntireStore = lib.mkEnableOption {
+            description = ''
+              mounting the entire Nix store into the service's chroot. Useful for debugging, or when some sort of tty is exposed.
+            '';
+          };
+
           options.fullUnit = lib.mkEnableOption {
             description = ''
               the inclusion of all closures present in the systemd unit file into the
@@ -198,14 +204,14 @@ in
                     let
                       isSet = unit.${compat.serviceKey} ? ${opt};
                     in
-                    lib.flatten (lib.optional isSet unit.${compat.serviceKey}.${opt})
+                    lib.flatten (lib.optional (isSet) unit.${compat.serviceKey}.${opt})
                   ) execOpts;
                   unitAttrs = toplevelConfig.systemd.user.units."${name}.service";
                   allPkgs = lib.singleton (builtins.toJSON unitAttrs);
                   unitPkgs = if config.fullUnit then allPkgs else execPkgs;
                 in
                 unitPkgs ++ lib.optional (config.shPackage != null) config.shPackage;
-              overrides = [ closureOverride ];
+              overrides = lib.optional (!config.bindEntireStore) closureOverride;
             };
         }
       )
@@ -266,9 +272,8 @@ in
           ];
         };
         Service = {
-          ReadOnlyPaths = [ "+/" ];
-          RuntimeDirectory = [ "confinement/%n" ];
           RootDirectory = config.rootDirectory;
+          RuntimeDirectory = [ "confinement/%n" ];
           InaccessiblePaths = [
             "-+/run/confinement/%n"
           ]
@@ -281,11 +286,10 @@ in
           #   "-+/var/tmp"
           # ]
           ;
-          PrivateMounts = lib.mkDefault true;
 
-          BindReadOnlyPaths = lib.optional (
-            config.shPackage != null
-          ) "${lib.getExe config.shPackage}:/bin/sh";
+          BindReadOnlyPaths =
+            lib.optional (config.shPackage != null) "${lib.getExe config.shPackage}:/bin/sh"
+            ++ lib.optional (config.bindEntireStore) builtins.storeDir;
 
           # https://github.com/NixOS/nixpkgs/issues/14645 is a future attempt
           # to change some of these to default to true.
@@ -301,12 +305,14 @@ in
           MountAPIVFS = wantsAPIVFS;
           PrivateDevices = wantsAPIVFS;
           PrivateTmp = wantsAPIVFS;
+          PrivateMounts = lib.mkDefault true;
           PrivateUsers = wantsAPIVFS;
           ProtectControlGroups = wantsAPIVFS;
           ProtectKernelModules = wantsAPIVFS;
           ProtectKernelTunables = wantsAPIVFS;
         }
         // lib.optionalAttrs (config.hardening == "strict") {
+          ReadOnlyPaths = [ "+/" ];
           RestrictNamespaces = lib.mkDefault true;
           RestrictRealtime = lib.mkDefault true;
           RestrictSUIDSGID = lib.mkDefault true;
@@ -321,7 +327,7 @@ in
           LockPersonality = lib.mkDefault true;
           NoNewPrivileges = lib.mkDefault true;
           SystemCallArchitectures = lib.mkDefault "native";
-          DevicePolicy = "closed";
+          DevicePolicy = lib.mkDefault true "closed";
 
           SystemCallErrorNumber = lib.mkDefault "EPERM";
         };
