@@ -191,6 +191,7 @@ in
                 (lib.optional cfg.gpu.enable (
                   utils.mkOverride "gpu" {
                     Service = {
+                      PrivateDevices = false;
                       DeviceAllow = [
                         "/dev/dri"
                       ];
@@ -201,6 +202,7 @@ in
                   utils.mkOverride "usb" {
                     Service = {
                       RestrictAddressFamilies = lib.optional (cfg.hardening == "strict") [ "AF_NETLINK" ];
+                      PrivateDevices = false;
                       DeviceAllow = [
                         "/dev/bus/usb"
                       ];
