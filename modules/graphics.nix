@@ -8,6 +8,7 @@ let
   inherit (lib) types;
 
   topLevelConfig = config;
+  utils = import ./utils.nix pkgs;
 in
 {
   options.confinement = {
@@ -132,29 +133,14 @@ in
                   paths = graphicsPackages32;
                 };
 
-                graphicsDriver =
-                  pkgs.runCommand "confinement-graphics-override.conf"
-                    {
-                      driversEnv = "${driversEnv}";
-                      driversEnv32 = "${driversEnv32}";
-
-                      enable = graphics.enable;
-                      enable32Bit = graphics.enable32Bit;
-                    }
-                    ''
-                      echo '[Service]' > "$out"
-                      # Easier to just make a bind mount instead of trying to symlink to the driver env
-                      # from inside the chroot. The symlinks within will just point to the service's store
-                      if ($enable32Bit); then
-                        echo "BindReadOnlyPaths=$driversEnv:/run/opengl-driver" >> "$out"
-                      fi
-                      if ($enable); then
-                        echo "BindReadOnlyPaths=$driversEnv32:/run/opengl-driver32" >> "$out"
-                      fi
-                    '';
+                override = utils.mkOverride "graphics" {
+                  Service.BindReadOnlyPaths =
+                    lib.optional graphics.enable "${driversEnv}:/run/opengl-driver"
+                    ++ lib.optional graphics.enable32Bit "${driversEnv32}:/run/opengl-driver32";
+                };
               in
               lib.mkIf (config.graphics.enable || graphics.enable32Bit) {
-                overrides = [ graphicsDriver ];
+                overrides = [ override ];
                 packages = graphicsPackages ++ graphicsPackages32;
               };
           }
@@ -181,6 +167,7 @@ in
           message = "${whatOpt "enable32Bit"} is only supported on an x86_64 system.";
         }
         {
+          # TODO: only check in a NixOS env
           assertion =
             graphics.enable32Bit -> (config.boot.kernelPackages.kernel.features.ia32Emulation or false);
           message = "${whatOpt "enable32Bit"} requires a kernel that supports 32-bit emulation";

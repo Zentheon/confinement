@@ -106,12 +106,11 @@ in
             default = "default";
           };
 
-          options.binSh = lib.mkOption {
+          options.shPackage = lib.mkOption {
             type = types.nullOr types.path;
             # should find actual default
             # toplevelConfig.environment.binsh;
-            default = "${pkgs.bash}/bin/sh";
-            defaultText = lib.literalExpression "config.environment.binsh";
+            default = pkgs.bash;
             example = lib.literalExpression ''"''${pkgs.dash}/bin/dash"'';
             description = ''
               The program to make available as {file}`/bin/sh` inside
@@ -155,8 +154,33 @@ in
 
           config =
             let
-              inherit (config) binSh fullUnit;
               unit = toplevelConfig.systemd.user.services.${name};
+
+              rootPaths =
+                let
+                  contents = lib.concatStringsSep "\n" config.packages;
+                in
+                pkgs.writeText "${utils.mkPathSafeName name}-string-contexts.txt" contents;
+
+              closureOverride =
+                pkgs.runCommand "confinement-override-${utils.mkPathSafeName name}-closure.conf"
+                  {
+                    closureInfo = pkgs.closureInfo { inherit rootPaths; };
+                    excludedPath = rootPaths;
+                  }
+                  ''
+                      echo "[Service]" > "$out"
+
+                      while read storePath; do
+                      if [ -L "$storePath" ]; then
+                        # Currently, systemd can't cope with symlinks in Bind(ReadOnly)Paths,
+                        # so let's just bind-mount the target to that location.
+                        echo "BindReadOnlyPaths=$(readlink -e "$storePath"):$storePath"
+                      elif [ "$storePath" != "$excludedPath" ]; then
+                        echo "BindReadOnlyPaths=$storePath"
+                      fi
+                    done < "$closureInfo/store-paths" >> "$out"
+                  '';
             in
             lib.mkIf config.enable {
               packages =
@@ -178,9 +202,10 @@ in
                   ) execOpts;
                   unitAttrs = toplevelConfig.systemd.user.units."${name}.service";
                   allPkgs = lib.singleton (builtins.toJSON unitAttrs);
-                  unitPkgs = if fullUnit then allPkgs else execPkgs;
+                  unitPkgs = if config.fullUnit then allPkgs else execPkgs;
                 in
-                unitPkgs ++ lib.optional (binSh != null) binSh;
+                unitPkgs ++ lib.optional (config.shPackage != null) config.shPackage;
+              overrides = [ closureOverride ];
             };
         }
       )
@@ -213,6 +238,7 @@ in
   config.systemd.user.services = lib.concatMapAttrs (
     name: config:
     let
+      unit = toplevelConfig.systemd.user.services.${name};
       wantsAPIVFS = lib.mkDefault (config.mode == "full-apivfs");
     in
     {
@@ -243,8 +269,23 @@ in
           ReadOnlyPaths = [ "+/" ];
           RuntimeDirectory = [ "confinement/%n" ];
           RootDirectory = config.rootDirectory;
-          InaccessiblePaths = [ "-+/run/confinement/%n" ];
+          InaccessiblePaths = [
+            "-+/run/confinement/%n"
+          ]
+          # If DynamicUser= is enabled, PrivateTmp=true is implied (and cannot be turned off).
+          # so disable them unless PrivateTmp=true is explicitely set.
+          #
+          # note: DynamicUser is incompatible with user services
+          # ++ lib.optionals (!unit.Service.PrivateTmp) [ #FIXME: infinite recursion
+          #   "-+/tmp"
+          #   "-+/var/tmp"
+          # ]
+          ;
           PrivateMounts = lib.mkDefault true;
+
+          BindReadOnlyPaths = lib.optional (
+            config.shPackage != null
+          ) "${lib.getExe config.shPackage}:/bin/sh";
 
           # https://github.com/NixOS/nixpkgs/issues/14645 is a future attempt
           # to change some of these to default to true.
@@ -284,62 +325,6 @@ in
 
           SystemCallErrorNumber = lib.mkDefault "EPERM";
         };
-      };
-    }
-  ) config.confinement.services;
-
-  config.xdg.configFile = lib.concatMapAttrs (
-    name: cfg:
-    let
-      unitConfig = toplevelConfig.systemd.user.services.${name};
-
-      rootPaths =
-        let
-          contents = lib.concatStringsSep "\n" cfg.packages;
-        in
-        pkgs.writeText "${utils.mkPathSafeName name}-string-contexts.txt" contents;
-
-      override =
-        pkgs.runCommand "${utils.mkPathSafeName name}-confinement.conf"
-          {
-            closureInfo = pkgs.closureInfo { inherit rootPaths; };
-            serviceName = "${name}.service";
-            excludedPath = rootPaths;
-          }
-          ''
-            echo '[Service]' > "$out"
-
-            # /bin/sh is special here, because the option value could contain a
-            # symlink and we need to properly resolve it.
-            ${lib.optionalString (cfg.binSh != null) ''
-              binsh=${lib.escapeShellArg cfg.binSh}
-              realprog="$(readlink -e "$binsh")"
-              echo "BindReadOnlyPaths=$realprog:/bin/sh" >> "$out"
-            ''}
-
-            # If DynamicUser= is enabled, PrivateTmp=true is implied (and cannot be turned off).
-            # so disable them unless PrivateTmp=true is explicitely set.
-            #
-            # note: DynamicUser is incompatible with user services
-            ${lib.optionalString (!unitConfig.Service.PrivateTmp) ''
-              echo "InaccessiblePaths=-+/tmp" >> "$out"
-              echo "InaccessiblePaths=-+/var/tmp" >> "$out"
-            ''}
-
-            while read storePath; do
-              if [ -L "$storePath" ]; then
-                # Currently, systemd can't cope with symlinks in Bind(ReadOnly)Paths,
-                # so let's just bind-mount the target to that location.
-                echo "BindReadOnlyPaths=$(readlink -e "$storePath"):$storePath"
-              elif [ "$storePath" != "$excludedPath" ]; then
-                echo "BindReadOnlyPaths=$storePath"
-              fi
-            done < "$closureInfo/store-paths" >> "$out"
-          '';
-    in
-    {
-      "systemd/user/${name}.service.d/confinement.conf" = lib.mkIf cfg.enable {
-        source = builtins.toString override;
       };
     }
   ) config.confinement.services;

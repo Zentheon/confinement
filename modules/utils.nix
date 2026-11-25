@@ -22,11 +22,8 @@ rec {
 
   mkOverride =
     name: cfg:
-    pkgs.runCommand "confinement-${mkPathSafeName name}-override.conf"
-      {
-        override = toSystemdIni cfg;
-      }
-      ''
-        echo "$override" > "$out"
-      '';
+    pkgs.writeTextFile {
+      name = "confinement-override-${mkPathSafeName name}.conf";
+      text = toSystemdIni cfg;
+    };
 }
