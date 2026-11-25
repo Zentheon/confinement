@@ -49,8 +49,6 @@ in
                 description = ''
                   hardware accelerated graphics drivers.
 
-                  Drivers are discovered and mounted from `/run/opengl-driver` unless {option}`useCustomDrivers` is enabled.
-
                   This is required to allow most graphical applications and
                   environments to use hardware rendering, video encode/decode
                   acceleration, etc.
@@ -60,14 +58,12 @@ in
               enable32Bit = lib.mkEnableOption {
                 description = ''
                   32-bit drivers on 64-bit systems, for 32-bit application emulation (such as Wine).
-
-                  Drivers are discovered and mounted from `/run/opengl-driver32` unless {option}`useCustomDrivers` is enabled.
                 '';
               };
 
               package = lib.mkOption {
                 description = ''
-                  The package that provides the default driver set. Used when {option}`enable` and {option}`useCustomDrivers` are enabled.
+                  The package that provides the default driver set.
                 '';
                 type = types.package;
                 default = topLevelConfig.confinement.graphics.package;
@@ -75,7 +71,7 @@ in
 
               package32 = lib.mkOption {
                 description = ''
-                  The package that provides the 32-bit driver set. Used when {option}`enable32Bit` and {option}`useCustomDrivers` are enabled.
+                  The package that provides the 32-bit driver set.
                 '';
                 type = types.package;
                 default = topLevelConfig.confinement.graphics.package32;
@@ -85,8 +81,6 @@ in
                 description = ''
                   Additional packages to add to the default graphics driver lookup path.
                   This can be used to add OpenCL drivers, VA-API/VDPAU drivers, etc.
-
-                  Used when {option}`enable` and {option}`useCustomDrivers` are enabled.
 
                   ::: {.note}
                   intel-media-driver supports hardware Broadwell (2014) or newer. Older hardware should use the mostly unmaintained intel-vaapi-driver driver.
@@ -101,8 +95,6 @@ in
                 description = ''
                   Additional packages to add to 32-bit graphics driver lookup path on 64-bit systems.
                   Used when {option}`enable32Bit` is set. This can be used to add OpenCL drivers, VA-API/VDPAU drivers, etc.
-
-                  Used when {option}`enable32Bit` and {option}`useCustomDrivers` are enabled.
 
                   ::: {.note}
                   intel-media-driver supports hardware Broadwell (2014) or newer. Older hardware should use the mostly unmaintained intel-vaapi-driver driver.
