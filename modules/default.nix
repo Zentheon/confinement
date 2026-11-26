@@ -16,7 +16,7 @@ in
   imports = [
     ./graphics.nix
     ./components.nix
-    ./mounts.nix
+    ./paths.nix
   ];
 
   options.confinement.services = lib.mkOption {
