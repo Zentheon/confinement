@@ -109,6 +109,7 @@ let
       lib.concatStrings [
         (lib.optionalString (path.failable) "-")
         (builtins.toString path.source)
+        (lib.optionalString (path.target != null) ":${path.target}")
       ]
     ) paths;
 
@@ -183,7 +184,7 @@ in
               };
             in
             lib.mkIf config.enable {
-              overrides = [ ];
+              overrides = { };
             };
         }
       )

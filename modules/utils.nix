@@ -4,6 +4,8 @@
   ...
 }:
 rec {
+  inherit (lib) types mkOption mkEnableOption;
+
   mkPathSafeName = lib.replaceStrings [ "@" ":" "\\" "[" "]" ] [ "-" "-" "-" "" "" ];
 
   toSystemdIni = lib.generators.toINI {
@@ -20,10 +22,14 @@ rec {
 
   ];
 
+  # `override` is passed back as-is if already a derivation. Otherwise, output as a single systemd override file
   mkOverride =
-    name: cfg:
-    pkgs.writeTextFile {
-      name = "confinement-override-${mkPathSafeName name}.conf";
-      text = toSystemdIni cfg;
-    };
+    name: override:
+    if (lib.isDerivation override) then
+      override
+    else
+      pkgs.writeTextFile {
+        name = "confinement-override-${mkPathSafeName name}.conf";
+        text = toSystemdIni (lib.filterAttrs (name: _: name != "confinment") override);
+      };
 }

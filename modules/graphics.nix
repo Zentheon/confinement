@@ -12,6 +12,7 @@ let
 in
 {
   options.confinement = {
+    # TODO: probably make into a component
     graphics = {
       enable = lib.mkEnableOption {
         description = ''
@@ -132,15 +133,13 @@ in
                   name = "graphics-drivers-32bit";
                   paths = graphicsPackages32;
                 };
-
-                override = utils.mkOverride "graphics" {
+              in
+              lib.mkIf (config.graphics.enable || graphics.enable32Bit) {
+                overrides.graphics = {
                   Service.BindReadOnlyPaths =
                     lib.optional graphics.enable "${driversEnv}:/run/opengl-driver"
                     ++ lib.optional graphics.enable32Bit "${driversEnv32}:/run/opengl-driver32";
                 };
-              in
-              lib.mkIf (config.graphics.enable || graphics.enable32Bit) {
-                overrides = [ override ];
                 packages = graphicsPackages ++ graphicsPackages32;
               };
           }

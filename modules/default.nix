@@ -211,7 +211,9 @@ in
                   unitPkgs = if config.fullUnit then allPkgs else execPkgs;
                 in
                 unitPkgs ++ lib.optional (config.shPackage != null) config.shPackage;
-              overrides = lib.optional (!config.bindEntireStore) closureOverride;
+              overrides = lib.mkIf (!config.bindEntireStore) {
+                "confinement-override-${utils.mkPathSafeName name}-closure" = closureOverride;
+              };
             };
         }
       )
@@ -327,7 +329,7 @@ in
           LockPersonality = lib.mkDefault true;
           NoNewPrivileges = lib.mkDefault true;
           SystemCallArchitectures = lib.mkDefault "native";
-          DevicePolicy = lib.mkDefault true "closed";
+          DevicePolicy = "closed";
 
           SystemCallErrorNumber = lib.mkDefault "EPERM";
         };
