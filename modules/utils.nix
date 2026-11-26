@@ -30,6 +30,6 @@ rec {
     else
       pkgs.writeTextFile {
         name = "confinement-override-${mkPathSafeName name}.conf";
-        text = toSystemdIni (lib.filterAttrs (name: _: name != "confinment") override);
+        text = toSystemdIni (lib.filterAttrs (name: _: name != "paths") override);
       };
 }

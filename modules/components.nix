@@ -143,7 +143,7 @@ let
       };
     };
     basedirs = {
-      confinement.initPaths = [
+      paths.init = [
         "%E"
         "%C"
         "%D"

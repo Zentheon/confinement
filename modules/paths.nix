@@ -100,7 +100,7 @@ let
         # though, it may be slightly friendlier to do that in prestart too?
         (if (path.source != null) then path.source else path.target)
       ]
-    ) (config.bindReadOnlyPaths ++ config.bindPaths ++ config.initPaths);
+    ) (config.paths.bindReadOnly ++ config.paths.bind ++ config.paths.init);
 
   mkBindPaths =
     name: paths:
@@ -122,7 +122,7 @@ let
         "+"
         (builtins.toString path.target)
       ])
-    ) (lib.filter (path: path.writable) config.initPaths);
+    ) (lib.filter (path: path.writable) config.paths.init);
 in
 {
   imports = [
@@ -134,40 +134,42 @@ in
       types.submodule (
         { name, config, ... }:
         {
-          options.initPaths = lib.mkOption {
-            type = types.listOf (types.coercedTo types.str (p: { target = p; }) pathSubmodule);
-            default = [ ];
-            example = [
-              "%E"
-              "%D"
-            ];
-            description = ''
-              Ensure certain paths exist within the chroot before starting, and optionally make them writable.
+          options.paths = {
+            init = lib.mkOption {
+              type = types.listOf (types.coercedTo types.str (p: { target = p; }) pathSubmodule);
+              default = [ ];
+              example = [
+                "%E"
+                "%D"
+              ];
+              description = ''
+                Ensure certain paths exist within the chroot before starting, and optionally make them writable.
 
-              ::: {.note}
-              Paths are relative to the `RootDirectory`, which confinement sets to `%t/confinement/[service name]`
-              :::
-            '';
-          };
-          options.bindReadOnlyPaths = lib.mkOption {
-            type = types.listOf (types.coercedTo types.str (p: { source = p; }) pathSubmodule);
-            default = [ ];
-            example = [
-              "%h/documents"
-            ];
-            description = ''
-              `BindReadOnlyPaths` `[Service]` option, but also created before service start
-            '';
-          };
-          options.bindPaths = lib.mkOption {
-            type = types.listOf (types.coercedTo types.str (p: { source = p; }) pathSubmodule);
-            default = [ ];
-            example = [
-              "%h/documents"
-            ];
-            description = ''
-              `BindPaths` `[Service]` option, but also created before service start
-            '';
+                ::: {.note}
+                Paths are relative to the `RootDirectory`, which confinement sets to `%t/confinement/<service name>`
+                :::
+              '';
+            };
+            bindReadOnly = lib.mkOption {
+              type = types.listOf (types.coercedTo types.str (p: { source = p; }) pathSubmodule);
+              default = [ ];
+              example = [
+                "%h/documents"
+              ];
+              description = ''
+                `BindReadOnlyPaths` `[Service]` option, but also created before service start
+              '';
+            };
+            bind = lib.mkOption {
+              type = types.listOf (types.coercedTo types.str (p: { source = p; }) pathSubmodule);
+              default = [ ];
+              example = [
+                "%h/documents"
+              ];
+              description = ''
+                `BindPaths` `[Service]` option, but also created before service start
+              '';
+            };
           };
 
           config =
@@ -201,8 +203,8 @@ in
     # Main service
     ${name} = {
       Service = {
-        BindPaths = mkBindPaths name config.bindPaths;
-        BindReadOnlyPaths = mkBindPaths name config.bindReadOnlyPaths;
+        BindPaths = mkBindPaths name config.paths.bind;
+        BindReadOnlyPaths = mkBindPaths name config.paths.bindReadOnly;
         ReadWritePaths = mkReadWritePaths name config;
       };
     };
