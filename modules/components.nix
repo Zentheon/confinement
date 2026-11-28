@@ -31,6 +31,76 @@ let
         '';
       };
 
+      graphics = {
+        enable = lib.mkEnableOption {
+          description = ''
+            hardware accelerated graphics drivers.
+
+            This is required to allow most graphical applications and
+            environments to use hardware rendering, video encode/decode
+            acceleration, etc.
+          '';
+        };
+
+        enable32Bit = lib.mkEnableOption {
+          description = ''
+            32-bit drivers on 64-bit systems, for 32-bit application emulation (such as Wine).
+          '';
+        };
+
+        package = lib.mkOption {
+          description = ''
+            The package that provides the default driver set.
+          '';
+          type = types.package;
+          default = topLevelConfig.confinement.graphics.package;
+        };
+
+        package32 = lib.mkOption {
+          description = ''
+            The package that provides the 32-bit driver set.
+          '';
+          type = types.package;
+          default = topLevelConfig.confinement.graphics.package32;
+        };
+
+        extraPackages = lib.mkOption {
+          description = ''
+            Additional packages to add to the default graphics driver lookup path.
+            This can be used to add OpenCL drivers, VA-API/VDPAU drivers, etc.
+
+            ::: {.note}
+            intel-media-driver supports hardware Broadwell (2014) or newer. Older hardware should use the mostly unmaintained intel-vaapi-driver driver.
+            :::
+          '';
+          type = lib.types.listOf lib.types.package;
+          default = [ ];
+          example = lib.literalExpression "with pkgs; [ intel-media-driver intel-ocl intel-vaapi-driver ]";
+        };
+
+        extraPackages32 = lib.mkOption {
+          description = ''
+            Additional packages to add to 32-bit graphics driver lookup path on 64-bit systems.
+            Used when {option}`enable32Bit` is set. This can be used to add OpenCL drivers, VA-API/VDPAU drivers, etc.
+
+            ::: {.note}
+            intel-media-driver supports hardware Broadwell (2014) or newer. Older hardware should use the mostly unmaintained intel-vaapi-driver driver.
+            :::
+          '';
+          type = lib.types.listOf lib.types.package;
+          default = [ ];
+          example = lib.literalExpression "with pkgs.pkgsi686Linux; [ intel-media-driver intel-vaapi-driver ]";
+        };
+
+        packages = lib.mkOption {
+          description = ''
+            complete list of graphical packages to use in the built env.
+          '';
+          type = lib.types.listOf lib.types.package;
+          default = [ ];
+        };
+      };
+
       gpu.enable = mkEnableOption {
         description = ''
           access to GPU devices in the confined service.
@@ -133,6 +203,28 @@ let
     };
 
   mkComponentCfg = config: topLevelConfig: {
+    graphics =
+      let
+        cfg = config.components.graphics;
+
+        graphicsPackages = lib.optionals cfg.enable ([ cfg.package ] ++ cfg.extraPackages);
+        graphicsPackages32 = lib.optionals cfg.enable32Bit ([ cfg.package32 ] ++ cfg.extraPackages32);
+
+        driversEnv = pkgs.buildEnv {
+          name = "graphics-drivers";
+          paths = graphicsPackages;
+        };
+        driversEnv32 = pkgs.buildEnv {
+          name = "graphics-drivers-32bit";
+          paths = graphicsPackages32;
+        };
+      in
+      {
+        confinement.packages = graphicsPackages ++ graphicsPackages32;
+        Service.BindReadOnlyPaths =
+          lib.optional config.components.graphics.enable "${driversEnv}:/run/opengl-driver"
+          ++ lib.optional config.components.graphics.enable32Bit "${driversEnv32}:/run/opengl-driver32";
+      };
     gpu = {
       Service = {
         PrivateDevices = false;
@@ -250,6 +342,35 @@ let
 in
 {
   options.confinement = {
+    graphics = {
+      enable = lib.mkEnableOption {
+        description = ''
+          hardware accelerated graphics drivers.
+
+          Drivers are discovered and mounted from `/run/opengl-driver` unless {option}`useCustomDrivers` is enabled.
+
+          This is required to allow most graphical applications and
+          environments to use hardware rendering, video encode/decode
+          acceleration, etc.
+        '';
+      };
+      package = lib.mkOption {
+        description = ''
+          The package that provides the default driver set. Used when {option}`enable` and {option}`useCustomDrivers` are enabled.
+        '';
+        type = types.package;
+        default = pkgs.mesa;
+      };
+
+      package32 = lib.mkOption {
+        description = ''
+          The package that provides the 32-bit driver set. Used when {option}`enable32Bit` and {option}`useCustomDrivers` are enabled.
+        '';
+        type = types.package;
+        default = pkgs.mesa;
+      };
+    };
+
     fonts = {
       systemPackages = mkOption {
         description = ''
@@ -291,4 +412,31 @@ in
       );
     };
   };
+
+  config.assertions = lib.concatLists (
+    lib.mapAttrsToList (
+      name: cfg:
+      let
+        graphics = cfg.components.graphics;
+
+        whatOpt =
+          optName:
+          "The option `confinement.graphics.${optName}` for"
+          + " service '${name}' is enabled in conjunction with"
+          + " 'confinement.enable'";
+      in
+      lib.optionals cfg.confinement.enable or false [
+        {
+          assertion = graphics.enable32Bit -> pkgs.stdenv.hostPlatform.isx86_64;
+          message = "${whatOpt "enable32Bit"} is only supported on an x86_64 system.";
+        }
+        {
+          # TODO: only check in a NixOS env
+          assertion =
+            graphics.enable32Bit -> (config.boot.kernelPackages.kernel.features.ia32Emulation or false);
+          message = "${whatOpt "enable32Bit"} requires a kernel that supports 32-bit emulation";
+        }
+      ]
+    ) config.confinement.services
+  );
 }

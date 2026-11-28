@@ -15,7 +15,6 @@ let
 in
 {
   imports = [
-    ./graphics.nix
     ./components.nix
   ];
 
