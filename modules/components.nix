@@ -4,132 +4,20 @@
   lib,
   ...
 }:
-
 let
   topLevelConfig = config;
-  inherit (lib) types mkOption;
-  inherit (types) submodule;
-  utils = import ./utils.nix pkgs;
 
-  pathSubmodule = submodule [
-    {
-      options = {
-        source = lib.mkOption {
-          type = types.nullOr types.str;
-          default = null;
-          description = ''
-            Source path on the host.
-          '';
-        };
-        target = lib.mkOption {
-          type = types.nullOr types.str;
-          default = null;
-          description = ''
-            Target location within the confined service's chroot
-
-            ::: {.note}
-            This path is relative to the `RootDirectory`, which confinement sets to `%t/confinement/[service name]`
-            :::
-          '';
-        };
-        parentDirectory = ""; # TODO
-        init = lib.mkOption {
-          type = types.bool;
-          default = true;
-          description = ''
-            Attempt to initialize path before service start.
-          '';
-        };
-        type = lib.mkOption {
-          type = types.enum [
-            "directory"
-            "file"
-          ];
-          default = "directory";
-          description = ''
-            What kind of file this is.
-          '';
-        };
-        # maybe internal?
-        override = lib.mkOption {
-          type = types.nullOr types.str;
-          default = null;
-          description = ''
-            What override this path belongs to, if any
-          '';
-        };
-        writable = lib.mkOption {
-          type = types.bool;
-          default = false;
-          description = ''
-            Whether the service is allowed to write to this path.
-          '';
-        };
-        failable = lib.mkOption {
-          type = types.bool;
-          default = true;
-          description = ''
-            If the file is allowed to be missing or otherwise unavailable when the service starts.
-          '';
-        };
-        parents = lib.mkOption {
-          type = types.bool;
-          default = true;
-          description = ''
-            Whether to also create the parent directories of the path.
-          '';
-        };
-      };
-    }
-  ];
-
-  pathsSubmodule = {
-    init = lib.mkOption {
-      type = types.listOf (types.coercedTo types.str (p: { target = p; }) pathSubmodule);
-      default = [ ];
-      example = [
-        "%E"
-        "%D"
-      ];
-      description = ''
-        Ensure certain paths exist within the chroot before starting, and optionally make them writable.
-
-        ::: {.note}
-        Paths are relative to the `RootDirectory`, which confinement sets to `%t/confinement/<service name>`
-        :::
-      '';
-    };
-    bindReadOnly = lib.mkOption {
-      type = types.listOf (types.coercedTo types.str (p: { source = p; }) pathSubmodule);
-      default = [ ];
-      example = [
-        "%h/documents"
-      ];
-      description = ''
-        `BindReadOnlyPaths` `[Service]` option, but also created before service start
-      '';
-    };
-    bind = lib.mkOption {
-      type = types.listOf (types.coercedTo types.str (p: { source = p; }) pathSubmodule);
-      default = [ ];
-      example = [
-        "%h/documents"
-      ];
-      description = ''
-        `BindPaths` `[Service]` option, but also created before service start
-      '';
-    };
-  };
+  inherit (lib) types mkOption mkEnableOption;
 
   # TODO: tests that ensure configs exist for each component and vice versa
-  componentOptions =
+  mkComponentOpts =
     config:
     let
       cmp = config.components;
     in
     {
       basedirs = {
-        enable = lib.mkEnableOption {
+        enable = mkEnableOption {
           description = ''
             general read/write access to XDG basedir locations within the service, without
             mounting the real basedirs.
@@ -137,13 +25,13 @@ let
         };
       };
 
-      usb.enable = lib.mkEnableOption {
+      usb.enable = mkEnableOption {
         description = ''
           access to USB devices in the confined service.
         '';
       };
 
-      gpu.enable = lib.mkEnableOption {
+      gpu.enable = mkEnableOption {
         description = ''
           access to GPU devices in the confined service.
 
@@ -153,7 +41,7 @@ let
         '';
       };
 
-      gui.enable = lib.mkEnableOption {
+      gui.enable = mkEnableOption {
         description = ''
           binding general GUI application configs and sockets
         '';
@@ -167,13 +55,13 @@ let
         default = cmp.gui.enable;
       };
 
-      pulse.enable = lib.mkEnableOption {
+      pulse.enable = mkEnableOption {
         description = ''
           pulseaudio binding
         '';
       };
 
-      pipewire.enable = lib.mkEnableOption {
+      pipewire.enable = mkEnableOption {
         description = ''
           pipewire socket binds
         '';
@@ -211,25 +99,25 @@ let
         default = cmp.gui.enable;
       };
 
-      dbus.enable = lib.mkEnableOption {
+      dbus.enable = mkEnableOption {
         description = ''
           user dbus binding
         '';
       };
 
-      networking.enable = lib.mkEnableOption {
+      networking.enable = mkEnableOption {
         description = ''
           general IP socket binding and config mounts
         '';
       };
 
-      timeZone.enable = lib.mkEnableOption {
+      timeZone.enable = mkEnableOption {
         description = ''
           access to timezone information.
         '';
       };
 
-      locale.enable = lib.mkEnableOption {
+      locale.enable = mkEnableOption {
         description = ''
           access to locale information.
         '';
@@ -244,7 +132,7 @@ let
       };
     };
 
-  componentConfigs = config: topLevelConfig: {
+  mkComponentCfg = config: topLevelConfig: {
     gpu = {
       Service = {
         PrivateDevices = false;
@@ -357,6 +245,7 @@ let
         "-/etc/zoneinfo"
       ];
     };
+
   };
 in
 {
@@ -386,74 +275,20 @@ in
       default = pkgs.tzdata;
     };
 
-    services = mkOption {
+    services = lib.mkOption {
       type = types.attrsOf (
         types.submodule (
-          { name, config, ... }:
-          {
-            options.components = componentOptions config;
-
-            # Maybe internal?
-            options.overrides = mkOption {
-              type = types.attrsOf (
-                types.submodule (
-                  { name, config, ... }: {
-                    options = {
-                      confinement = {
-                        paths = pathsSubmodule;
-                        packages = mkOption { type = types.listOf (types.either types.package types.str); };
-                      };
-                      Service = mkOption {
-                        type = types.anything;
-                        default = { };
-                      };
-                      Unit = mkOption {
-                        type = types.anything;
-                        default = { };
-                      };
-                      Install = mkOption {
-                        type = types.anything;
-                        default = { };
-                      };
-                    };
-                  }
-                )
-              );
-              default = { };
-              description = ''
-                Attribute set of configurations defining overrides in the style of service units,
-                including confinement `paths` and `packages` options.
-              '';
-            };
+          { name, config, ... }: {
+            options.components = mkComponentOpts config;
 
             config = lib.mkIf config.enable {
               overrides = lib.filterAttrs (name: _: config.components.${name}.enable == true) (
-                componentConfigs config topLevelConfig
+                mkComponentCfg config topLevelConfig
               );
-              # TODO: ideally make the closures apart of their respective overrides
-              packages = lib.concatLists [
-                (lib.optionals config.graphics.enable [
-                  topLevelConfig.confinement.graphics.package
-                  topLevelConfig.confinement.graphics.package32
-                ])
-              ];
             };
           }
         )
       );
     };
   };
-
-  config.xdg.configFile = lib.concatMapAttrs (
-    name: service:
-    lib.concatMapAttrs (
-      oName: override:
-      let
-        deriv = utils.mkOverride oName override;
-      in
-      {
-        "systemd/user/${name}.service.d/${deriv.name}".source = builtins.toString deriv;
-      }
-    ) service.overrides
-  ) config.confinement.services;
 }

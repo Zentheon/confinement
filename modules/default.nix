@@ -7,8 +7,9 @@
 }:
 
 let
-  toplevelConfig = config;
-  inherit (lib) types;
+  topLevelConfig = config;
+  inherit (lib) types mkOption;
+  inherit (types) submodule;
 
   utils = import ./utils.nix pkgs;
 in
@@ -16,7 +17,6 @@ in
   imports = [
     ./graphics.nix
     ./components.nix
-    ./paths.nix
   ];
 
   options.confinement.services = lib.mkOption {
@@ -157,35 +157,44 @@ in
             '';
           };
 
+          options.paths = utils.mkPathOpts;
+
+          # Maybe internal?
+          options.overrides = mkOption {
+            type = types.attrsOf (
+              types.submodule (
+                { name, config, ... }: {
+                  options = {
+                    confinement = {
+                      paths = utils.mkPathOpts;
+                      packages = mkOption { type = types.listOf (types.either types.package types.str); };
+                    };
+                    Service = mkOption {
+                      type = types.anything;
+                      default = { };
+                    };
+                    Unit = mkOption {
+                      type = types.anything;
+                      default = { };
+                    };
+                    Install = mkOption {
+                      type = types.anything;
+                      default = { };
+                    };
+                  };
+                }
+              )
+            );
+            default = { };
+            description = ''
+              Attribute set of configurations defining overrides in the style of service units,
+              including confinement `paths` and `packages` options.
+            '';
+          };
+
           config =
             let
-              unit = toplevelConfig.systemd.user.services.${name};
-
-              rootPaths =
-                let
-                  contents = lib.concatStringsSep "\n" config.packages;
-                in
-                pkgs.writeText "${utils.mkPathSafeName name}-string-contexts.txt" contents;
-
-              closureOverride =
-                pkgs.runCommand "confinement-override-${utils.mkPathSafeName name}-closure.conf"
-                  {
-                    closureInfo = pkgs.closureInfo { inherit rootPaths; };
-                    excludedPath = rootPaths;
-                  }
-                  ''
-                      echo "[Service]" > "$out"
-
-                      while read storePath; do
-                      if [ -L "$storePath" ]; then
-                        # Currently, systemd can't cope with symlinks in Bind(ReadOnly)Paths,
-                        # so let's just bind-mount the target to that location.
-                        echo "BindReadOnlyPaths=$(readlink -e "$storePath"):$storePath"
-                      elif [ "$storePath" != "$excludedPath" ]; then
-                        echo "BindReadOnlyPaths=$storePath"
-                      fi
-                    done < "$closureInfo/store-paths" >> "$out"
-                  '';
+              unit = topLevelConfig.systemd.user.services.${name};
             in
             lib.mkIf config.enable {
               packages =
@@ -205,7 +214,7 @@ in
                     in
                     lib.flatten (lib.optional (isSet) unit.${compat.serviceKey}.${opt})
                   ) execOpts;
-                  unitAttrs = toplevelConfig.systemd.user.units."${name}.service";
+                  unitAttrs = topLevelConfig.systemd.user.units."${name}.service";
                   allPkgs = lib.singleton (builtins.toJSON unitAttrs);
                   unitPkgs = if config.fullUnit then allPkgs else execPkgs;
                 in
@@ -247,7 +256,7 @@ in
   config.systemd.user.services = lib.concatMapAttrs (
     name: config:
     let
-      unit = toplevelConfig.systemd.user.services.${name};
+      unit = topLevelConfig.systemd.user.services.${name};
       wantsAPIVFS = lib.mkDefault (config.mode == "full-apivfs");
     in
     {
@@ -262,7 +271,8 @@ in
           Type = "oneshot";
           ExecStart = [
             "${pkgs.coreutils}/bin/mkdir -p ${config.rootDirectory}"
-          ];
+          ]
+          ++ utils.mkPrestartExec name config;
         };
       };
       ${name} = {
@@ -290,9 +300,13 @@ in
           # ]
           ;
 
-          BindReadOnlyPaths =
-            lib.optional (config.shPackage != null) "${lib.getExe config.shPackage}:/bin/sh"
-            ++ lib.optional (config.bindEntireStore) builtins.storeDir;
+          ReadWritePaths = utils.mkReadWritePaths name config.paths.init;
+          BindPaths = utils.mkBindPaths name config.paths.bind;
+          BindReadOnlyPaths = lib.concatLists [
+            (lib.optional (config.shPackage != null) "${lib.getExe config.shPackage}:/bin/sh")
+            (lib.optional (config.bindEntireStore) builtins.storeDir)
+            (utils.mkBindPaths name config.paths.bindReadOnly)
+          ];
 
           # https://github.com/NixOS/nixpkgs/issues/14645 is a future attempt
           # to change some of these to default to true.
@@ -336,5 +350,18 @@ in
         };
       };
     }
+  ) config.confinement.services;
+
+  config.xdg.configFile = lib.concatMapAttrs (
+    name: service:
+    lib.concatMapAttrs (
+      oName: override:
+      let
+        deriv = utils.mkOverride oName override;
+      in
+      {
+        "systemd/user/${name}.service.d/${deriv.name}".source = builtins.toString deriv;
+      }
+    ) service.overrides
   ) config.confinement.services;
 }
