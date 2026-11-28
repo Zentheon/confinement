@@ -7,6 +7,8 @@
 
 let
   toplevelConfig = config;
+  utils = import ./utils.nix pkgs;
+
   inherit (lib)
     types
     ;
@@ -53,14 +55,6 @@ let
             What kind of file this is.
           '';
         };
-        # maybe internal?
-        override = lib.mkOption {
-          type = types.nullOr types.str;
-          default = null;
-          description = ''
-            What override this path belongs to, if any
-          '';
-        };
         writable = lib.mkOption {
           type = types.bool;
           default = false;
@@ -85,50 +79,8 @@ let
       };
     }
   ];
-
-  mkPrestartExec =
-    name: config:
-    lib.map (
-      path:
-      lib.concatStrings [
-        # (lib.optionalString (cfg.failable) "-")
-        "-${pkgs.coreutils}/bin/mkdir "
-        (lib.optionalString (path.parents) "-p ")
-        # Only initPaths can have a target and no source
-        (lib.optionalString (path.target != null && path.source == null) config.rootDirectory)
-        # systemd will take care of creating the target for bind mounts
-        # though, it may be slightly friendlier to do that in prestart too?
-        (if (path.source != null) then path.source else path.target)
-      ]
-    ) (config.paths.bindReadOnly ++ config.paths.bind ++ config.paths.init);
-
-  mkBindPaths =
-    name: paths:
-    lib.map (
-      path:
-      lib.concatStrings [
-        (lib.optionalString (path.failable) "-")
-        (builtins.toString path.source)
-        (lib.optionalString (path.target != null) ":${path.target}")
-      ]
-    ) paths;
-
-  mkReadWritePaths =
-    name: config:
-    lib.map (
-      path:
-      (lib.concatStrings [
-        (lib.optionalString (path.failable) "-")
-        "+"
-        (builtins.toString path.target)
-      ])
-    ) (lib.filter (path: path.writable) config.paths.init);
 in
 {
-  imports = [
-    # ./graphics.nix
-  ];
-
   options.confinement.services = lib.mkOption {
     type = types.attrsOf (
       types.submodule (
@@ -171,23 +123,6 @@ in
               '';
             };
           };
-
-          config =
-            let
-              template = path: cfg: {
-                Service = {
-                  "Bind${lib.optionalString (cfg.readonly) "ReadOnly"}Paths" = [
-                    (lib.concatStrings [
-                      (lib.optionalString (cfg.failable) "-")
-                      (builtins.toString path)
-                    ])
-                  ];
-                };
-              };
-            in
-            lib.mkIf config.enable {
-              overrides = { };
-            };
         }
       )
     );
@@ -197,15 +132,15 @@ in
     # Init path in prestart service
     "${name}-prestart" = {
       Service = {
-        ExecStart = mkPrestartExec name config;
+        ExecStart = utils.mkPrestartExec name config;
       };
     };
     # Main service
     ${name} = {
       Service = {
-        BindPaths = mkBindPaths name config.paths.bind;
-        BindReadOnlyPaths = mkBindPaths name config.paths.bindReadOnly;
-        ReadWritePaths = mkReadWritePaths name config;
+        BindPaths = utils.mkBindPaths name config.paths.bind;
+        BindReadOnlyPaths = utils.mkBindPaths name config.paths.bindReadOnly;
+        ReadWritePaths = utils.mkReadWritePaths name config.paths.init;
       };
     };
   }) config.confinement.services;

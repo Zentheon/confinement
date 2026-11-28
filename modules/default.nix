@@ -113,11 +113,10 @@ in
           };
 
           options.shPackage = lib.mkOption {
-            type = types.nullOr types.path;
+            type = types.nullOr types.package;
             # should find actual default
             # toplevelConfig.environment.binsh;
             default = pkgs.bash;
-            example = lib.literalExpression ''"''${pkgs.dash}/bin/dash"'';
             description = ''
               The program to make available as {file}`/bin/sh` inside
               the chroot. If this is set to `null`, no
@@ -212,7 +211,9 @@ in
                 in
                 unitPkgs ++ lib.optional (config.shPackage != null) config.shPackage;
               overrides = lib.mkIf (!config.bindEntireStore) {
-                "confinement-override-${utils.mkPathSafeName name}-closure" = closureOverride;
+                "${name}-closure" = {
+                  confinement.packages = config.packages;
+                };
               };
             };
         }

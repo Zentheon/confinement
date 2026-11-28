@@ -7,8 +7,119 @@
 
 let
   topLevelConfig = config;
-  inherit (lib) types;
+  inherit (lib) types mkOption;
+  inherit (types) submodule;
   utils = import ./utils.nix pkgs;
+
+  pathSubmodule = submodule [
+    {
+      options = {
+        source = lib.mkOption {
+          type = types.nullOr types.str;
+          default = null;
+          description = ''
+            Source path on the host.
+          '';
+        };
+        target = lib.mkOption {
+          type = types.nullOr types.str;
+          default = null;
+          description = ''
+            Target location within the confined service's chroot
+
+            ::: {.note}
+            This path is relative to the `RootDirectory`, which confinement sets to `%t/confinement/[service name]`
+            :::
+          '';
+        };
+        parentDirectory = ""; # TODO
+        init = lib.mkOption {
+          type = types.bool;
+          default = true;
+          description = ''
+            Attempt to initialize path before service start.
+          '';
+        };
+        type = lib.mkOption {
+          type = types.enum [
+            "directory"
+            "file"
+          ];
+          default = "directory";
+          description = ''
+            What kind of file this is.
+          '';
+        };
+        # maybe internal?
+        override = lib.mkOption {
+          type = types.nullOr types.str;
+          default = null;
+          description = ''
+            What override this path belongs to, if any
+          '';
+        };
+        writable = lib.mkOption {
+          type = types.bool;
+          default = false;
+          description = ''
+            Whether the service is allowed to write to this path.
+          '';
+        };
+        failable = lib.mkOption {
+          type = types.bool;
+          default = true;
+          description = ''
+            If the file is allowed to be missing or otherwise unavailable when the service starts.
+          '';
+        };
+        parents = lib.mkOption {
+          type = types.bool;
+          default = true;
+          description = ''
+            Whether to also create the parent directories of the path.
+          '';
+        };
+      };
+    }
+  ];
+
+  pathsSubmodule = {
+    init = lib.mkOption {
+      type = types.listOf (types.coercedTo types.str (p: { target = p; }) pathSubmodule);
+      default = [ ];
+      example = [
+        "%E"
+        "%D"
+      ];
+      description = ''
+        Ensure certain paths exist within the chroot before starting, and optionally make them writable.
+
+        ::: {.note}
+        Paths are relative to the `RootDirectory`, which confinement sets to `%t/confinement/<service name>`
+        :::
+      '';
+    };
+    bindReadOnly = lib.mkOption {
+      type = types.listOf (types.coercedTo types.str (p: { source = p; }) pathSubmodule);
+      default = [ ];
+      example = [
+        "%h/documents"
+      ];
+      description = ''
+        `BindReadOnlyPaths` `[Service]` option, but also created before service start
+      '';
+    };
+    bind = lib.mkOption {
+      type = types.listOf (types.coercedTo types.str (p: { source = p; }) pathSubmodule);
+      default = [ ];
+      example = [
+        "%h/documents"
+      ];
+      description = ''
+        `BindPaths` `[Service]` option, but also created before service start
+      '';
+    };
+  };
 
   # TODO: tests that ensure configs exist for each component and vice versa
   componentOptions =
@@ -48,7 +159,7 @@ let
         '';
       };
 
-      wayland.enable = lib.mkOption {
+      wayland.enable = mkOption {
         description = ''
           wayland socket binding
         '';
@@ -68,7 +179,7 @@ let
         '';
       };
 
-      gtk.enable = lib.mkOption {
+      gtk.enable = mkOption {
         description = ''
           GTK-related config bindings
         '';
@@ -76,7 +187,7 @@ let
         default = cmp.gui.enable;
       };
 
-      qt.enable = lib.mkOption {
+      qt.enable = mkOption {
         description = ''
           QT-related config bindings
         '';
@@ -84,7 +195,7 @@ let
         default = cmp.gui.enable;
       };
 
-      icons.enable = lib.mkOption {
+      icons.enable = mkOption {
         description = ''
           read access to icon directories
         '';
@@ -92,7 +203,7 @@ let
         default = cmp.gui.enable;
       };
 
-      fonts.enable = lib.mkOption {
+      fonts.enable = mkOption {
         description = ''
           font-related config bindings
         '';
@@ -124,7 +235,7 @@ let
         '';
       };
 
-      mime.enable = lib.mkOption {
+      mime.enable = mkOption {
         description = ''
           Whether to enable the service being able to see mimeapp configuration
         '';
@@ -133,7 +244,7 @@ let
       };
     };
 
-  componentConfigs = config: {
+  componentConfigs = config: topLevelConfig: {
     gpu = {
       Service = {
         PrivateDevices = false;
@@ -143,10 +254,19 @@ let
       };
     };
     basedirs = {
-      paths.init = [
-        "%E"
-        "%C"
-        "%D"
+      confinement.paths.init = [
+        {
+          target = "%E";
+          writable = true;
+        }
+        {
+          target = "%C";
+          writable = true;
+        }
+        {
+          target = "%D";
+          writable = true;
+        }
       ];
     };
     usb = {
@@ -186,10 +306,8 @@ let
       ];
     };
     fonts = {
-      confinement = {
-        packages =
-          topLevelConfig.confinement.fonts.systemPackages ++ topLevelConfig.confinement.fonts.confPackages;
-      };
+      confinement.packages =
+        topLevelConfig.confinement.fonts.systemPackages ++ topLevelConfig.confinement.fonts.confPackages;
       Service.BindReadOnlyPaths = [
         "-/etc/fonts"
         "-%h/.fonts.conf"
@@ -244,14 +362,14 @@ in
 {
   options.confinement = {
     fonts = {
-      systemPackages = lib.mkOption {
+      systemPackages = mkOption {
         description = ''
           The existing fonts from the NixOS system. (Has to be manually supplied when standalone...)
         '';
         type = types.listOf types.package;
         default = [ ];
       };
-      confPackages = lib.mkOption {
+      confPackages = mkOption {
         description = ''
           The fontconfig packages from the system. (Has to be manually supplied when standalone...)
         '';
@@ -260,7 +378,7 @@ in
       };
     };
 
-    timeZone.package = lib.mkOption {
+    timeZone.package = mkOption {
       description = ''
         The tzdata package to use.
       '';
@@ -268,7 +386,7 @@ in
       default = pkgs.tzdata;
     };
 
-    services = lib.mkOption {
+    services = mkOption {
       type = types.attrsOf (
         types.submodule (
           { name, config, ... }:
@@ -276,18 +394,41 @@ in
             options.components = componentOptions config;
 
             # Maybe internal?
-            options.overrides = lib.mkOption {
-              # TODO: proper submodule definition (basically copy of service root besides this opt. vals can also be derivations)
-              type = types.anything;
+            options.overrides = mkOption {
+              type = types.attrsOf (
+                types.submodule (
+                  { name, config, ... }: {
+                    options = {
+                      confinement = {
+                        paths = pathsSubmodule;
+                        packages = mkOption { type = types.listOf (types.either types.package types.str); };
+                      };
+                      Service = mkOption {
+                        type = types.anything;
+                        default = { };
+                      };
+                      Unit = mkOption {
+                        type = types.anything;
+                        default = { };
+                      };
+                      Install = mkOption {
+                        type = types.anything;
+                        default = { };
+                      };
+                    };
+                  }
+                )
+              );
               default = { };
               description = ''
-                Attribute set of configurations defining overrides for the service itself as well as confinement.
+                Attribute set of configurations defining overrides in the style of service units,
+                including confinement `paths` and `packages` options.
               '';
             };
 
             config = lib.mkIf config.enable {
               overrides = lib.filterAttrs (name: _: config.components.${name}.enable == true) (
-                componentConfigs config
+                componentConfigs config topLevelConfig
               );
               # TODO: ideally make the closures apart of their respective overrides
               packages = lib.concatLists [
