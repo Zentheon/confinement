@@ -32,11 +32,9 @@ rec {
     name: override: baseIni:
     let
       pathSafeName = mkPathSafeName name;
-      rootPaths =
-        let
-          contents = lib.concatStringsSep "\n" override.confinement.packages;
-        in
-        pkgs.writeText "${pathSafeName}-string-contexts.txt" contents;
+      oPkgs = override.confinement.packages;
+      oPkgsText = lib.concatStringsSep "\n" oPkgs;
+      rootPaths = pkgs.writeText "${pathSafeName}-string-contexts.txt" oPkgsText;
 
       overrideDeriv =
         pkgs.runCommand "confinement-override-${pathSafeName}.conf"

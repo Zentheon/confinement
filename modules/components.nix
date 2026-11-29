@@ -5,340 +5,406 @@
   ...
 }:
 let
-  topLevelConfig = config;
+  # topLevelConfig = config;
 
   inherit (lib) types mkOption mkEnableOption;
 
-  # TODO: tests that ensure configs exist for each component and vice versa
-  mkComponentOpts =
-    config:
+  components =
+    name:
     let
-      cmp = config.components;
+      cfg = config.confinement.services.${name};
+      unit = config.systemd.services.${name};
     in
     {
       basedirs = {
-        enable = mkEnableOption {
-          description = ''
-            general read/write access to XDG basedir locations within the service, without
-            mounting the real basedirs.
-          '';
+        opt = {
+          enable = mkEnableOption {
+            description = ''
+              general read/write access to XDG basedir locations within the service, without
+              mounting the real basedirs.
+            '';
+          };
+        };
+        override = self: {
+          confinement.paths.init = [
+            {
+              target = "%E";
+              writable = true;
+            }
+            {
+              target = "%C";
+              writable = true;
+            }
+            {
+              target = "%D";
+              writable = true;
+            }
+          ];
         };
       };
 
-      usb.enable = mkEnableOption {
-        description = ''
-          access to USB devices in the confined service.
-        '';
+      usb = {
+        opt = {
+          enable = mkEnableOption {
+            description = ''
+              access to USB devices in the confined service.
+            '';
+          };
+        };
+        override = self: {
+          Service = {
+            RestrictAddressFamilies = lib.optional (cfg.hardening == "strict") [ "AF_NETLINK" ];
+            PrivateDevices = false;
+            DeviceAllow = [
+              "/dev/bus/usb"
+            ];
+          };
+        };
       };
 
       graphics = {
-        enable = lib.mkEnableOption {
-          description = ''
-            hardware accelerated graphics drivers.
+        opt = {
+          enable = lib.mkEnableOption {
+            description = ''
+              hardware accelerated graphics drivers.
 
-            This is required to allow most graphical applications and
-            environments to use hardware rendering, video encode/decode
-            acceleration, etc.
-          '';
+              This is required to allow most graphical applications and
+              environments to use hardware rendering, video encode/decode
+              acceleration, etc.
+            '';
+          };
+
+          enable32Bit = lib.mkEnableOption {
+            description = ''
+              32-bit drivers on 64-bit systems, for 32-bit application emulation (such as Wine).
+            '';
+          };
+
+          package = lib.mkOption {
+            description = ''
+              The package that provides the default driver set.
+            '';
+            type = types.package;
+            default = config.confinement.graphics.package;
+          };
+
+          package32 = lib.mkOption {
+            description = ''
+              The package that provides the 32-bit driver set.
+            '';
+            type = types.package;
+            default = config.confinement.graphics.package32;
+          };
+
+          extraPackages = lib.mkOption {
+            description = ''
+              Additional packages to add to the default graphics driver lookup path.
+              This can be used to add OpenCL drivers, VA-API/VDPAU drivers, etc.
+
+              ::: {.note}
+              intel-media-driver supports hardware Broadwell (2014) or newer. Older hardware should use the mostly unmaintained intel-vaapi-driver driver.
+              :::
+            '';
+            type = lib.types.listOf lib.types.package;
+            default = [ ];
+            example = lib.literalExpression "with pkgs; [ intel-media-driver intel-ocl intel-vaapi-driver ]";
+          };
+
+          extraPackages32 = lib.mkOption {
+            description = ''
+              Additional packages to add to 32-bit graphics driver lookup path on 64-bit systems.
+              Used when {option}`enable32Bit` is set. This can be used to add OpenCL drivers, VA-API/VDPAU drivers, etc.
+
+              ::: {.note}
+              intel-media-driver supports hardware Broadwell (2014) or newer. Older hardware should use the mostly unmaintained intel-vaapi-driver driver.
+              :::
+            '';
+            type = lib.types.listOf lib.types.package;
+            default = [ ];
+            example = lib.literalExpression "with pkgs.pkgsi686Linux; [ intel-media-driver intel-vaapi-driver ]";
+          };
+
+          packages = lib.mkOption {
+            description = ''
+              complete list of graphical packages to use in the built env.
+            '';
+            type = lib.types.listOf lib.types.package;
+            default = [ ];
+          };
         };
+        override =
+          self:
+          let
+            graphicsPackages = lib.optionals self.enable ([ self.package ] ++ self.extraPackages);
+            graphicsPackages32 = lib.optionals self.enable32Bit ([ self.package32 ] ++ self.extraPackages32);
 
-        enable32Bit = lib.mkEnableOption {
-          description = ''
-            32-bit drivers on 64-bit systems, for 32-bit application emulation (such as Wine).
-          '';
+            driversEnv = pkgs.buildEnv {
+              name = "graphics-drivers";
+              paths = graphicsPackages;
+            };
+            driversEnv32 = pkgs.buildEnv {
+              name = "graphics-drivers-32bit";
+              paths = graphicsPackages32;
+            };
+          in
+          {
+            confinement.packages = graphicsPackages ++ graphicsPackages32;
+            Service.BindReadOnlyPaths =
+              lib.optional cfg.components.graphics.enable "${driversEnv}:/run/opengl-driver"
+              ++ lib.optional cfg.components.graphics.enable32Bit "${driversEnv32}:/run/opengl-driver32";
+          };
+      };
+
+      gpu = {
+        opt = {
+          enable = mkEnableOption {
+            description = ''
+              access to GPU devices in the confined service.
+
+              ::: {.note}
+              This does not include graphics drivers.
+              :::
+            '';
+          };
         };
-
-        package = lib.mkOption {
-          description = ''
-            The package that provides the default driver set.
-          '';
-          type = types.package;
-          default = topLevelConfig.confinement.graphics.package;
-        };
-
-        package32 = lib.mkOption {
-          description = ''
-            The package that provides the 32-bit driver set.
-          '';
-          type = types.package;
-          default = topLevelConfig.confinement.graphics.package32;
-        };
-
-        extraPackages = lib.mkOption {
-          description = ''
-            Additional packages to add to the default graphics driver lookup path.
-            This can be used to add OpenCL drivers, VA-API/VDPAU drivers, etc.
-
-            ::: {.note}
-            intel-media-driver supports hardware Broadwell (2014) or newer. Older hardware should use the mostly unmaintained intel-vaapi-driver driver.
-            :::
-          '';
-          type = lib.types.listOf lib.types.package;
-          default = [ ];
-          example = lib.literalExpression "with pkgs; [ intel-media-driver intel-ocl intel-vaapi-driver ]";
-        };
-
-        extraPackages32 = lib.mkOption {
-          description = ''
-            Additional packages to add to 32-bit graphics driver lookup path on 64-bit systems.
-            Used when {option}`enable32Bit` is set. This can be used to add OpenCL drivers, VA-API/VDPAU drivers, etc.
-
-            ::: {.note}
-            intel-media-driver supports hardware Broadwell (2014) or newer. Older hardware should use the mostly unmaintained intel-vaapi-driver driver.
-            :::
-          '';
-          type = lib.types.listOf lib.types.package;
-          default = [ ];
-          example = lib.literalExpression "with pkgs.pkgsi686Linux; [ intel-media-driver intel-vaapi-driver ]";
-        };
-
-        packages = lib.mkOption {
-          description = ''
-            complete list of graphical packages to use in the built env.
-          '';
-          type = lib.types.listOf lib.types.package;
-          default = [ ];
+        override = self: {
+          Service = {
+            PrivateDevices = false;
+            DeviceAllow = [
+              "/dev/dri"
+            ];
+          };
         };
       };
 
-      gpu.enable = mkEnableOption {
-        description = ''
-          access to GPU devices in the confined service.
-
-          ::: {.note}
-          This does not include graphics drivers.
-          :::
-        '';
-      };
-
-      gui.enable = mkEnableOption {
-        description = ''
-          binding general GUI application configs and sockets
-        '';
-      };
-
-      wayland.enable = mkOption {
-        description = ''
-          wayland socket binding
-        '';
-        type = types.bool;
-        default = cmp.gui.enable;
-      };
-
-      pulse.enable = mkEnableOption {
-        description = ''
-          pulseaudio binding
-        '';
-      };
-
-      pipewire.enable = mkEnableOption {
-        description = ''
-          pipewire socket binds
-        '';
-      };
-
-      gtk.enable = mkOption {
-        description = ''
-          GTK-related config bindings
-        '';
-        type = types.bool;
-        default = cmp.gui.enable;
-      };
-
-      qt.enable = mkOption {
-        description = ''
-          QT-related config bindings
-        '';
-        type = types.bool;
-        default = cmp.gui.enable;
-      };
-
-      icons.enable = mkOption {
-        description = ''
-          read access to icon directories
-        '';
-        type = types.bool;
-        default = cmp.gui.enable;
-      };
-
-      fonts.enable = mkOption {
-        description = ''
-          font-related config bindings
-        '';
-        type = types.bool;
-        default = cmp.gui.enable;
-      };
-
-      dbus.enable = mkEnableOption {
-        description = ''
-          user dbus binding
-        '';
-      };
-
-      networking.enable = mkEnableOption {
-        description = ''
-          general IP socket binding and config mounts
-        '';
-      };
-
-      timeZone.enable = mkEnableOption {
-        description = ''
-          access to timezone information.
-        '';
-      };
-
-      locale.enable = mkEnableOption {
-        description = ''
-          access to locale information.
-        '';
-      };
-
-      mime.enable = mkOption {
-        description = ''
-          Whether to enable the service being able to see mimeapp configuration
-        '';
-        type = types.bool;
-        default = cmp.gui.enable;
-      };
-    };
-
-  mkComponentCfg = config: topLevelConfig: {
-    graphics =
-      let
-        cfg = config.components.graphics;
-
-        graphicsPackages = lib.optionals cfg.enable ([ cfg.package ] ++ cfg.extraPackages);
-        graphicsPackages32 = lib.optionals cfg.enable32Bit ([ cfg.package32 ] ++ cfg.extraPackages32);
-
-        driversEnv = pkgs.buildEnv {
-          name = "graphics-drivers";
-          paths = graphicsPackages;
+      gui = {
+        opt = {
+          enable = mkEnableOption {
+            description = ''
+              binding general GUI application configs and sockets
+            '';
+          };
         };
-        driversEnv32 = pkgs.buildEnv {
-          name = "graphics-drivers-32bit";
-          paths = graphicsPackages32;
-        };
-      in
-      {
-        confinement.packages = graphicsPackages ++ graphicsPackages32;
-        Service.BindReadOnlyPaths =
-          lib.optional config.components.graphics.enable "${driversEnv}:/run/opengl-driver"
-          ++ lib.optional config.components.graphics.enable32Bit "${driversEnv32}:/run/opengl-driver32";
+        override = self: { };
       };
-    gpu = {
-      Service = {
-        PrivateDevices = false;
-        DeviceAllow = [
-          "/dev/dri"
-        ];
-      };
-    };
-    basedirs = {
-      confinement.paths.init = [
-        {
-          target = "%E";
-          writable = true;
-        }
-        {
-          target = "%C";
-          writable = true;
-        }
-        {
-          target = "%D";
-          writable = true;
-        }
-      ];
-    };
-    usb = {
-      Service = {
-        RestrictAddressFamilies = lib.optional (config.hardening == "strict") [ "AF_NETLINK" ];
-        PrivateDevices = false;
-        DeviceAllow = [
-          "/dev/bus/usb"
-        ];
-      };
-    };
-    wayland = {
-      Unit.After = [
-        "networking.target"
-      ];
-      Service.BindReadOnlyPaths = [
-        "%t/wayland-1"
-      ];
-    };
-    gtk = {
-      Service.BindReadOnlyPaths = [
-        "-%E/gtkrc"
-        "-%E/gtk-3.0"
-        "-%E/gtk-4.0"
-      ];
-    };
-    qt = {
-      Service.BindReadOnlyPaths = [
-        "-%E/qt6ct"
-      ];
-    };
-    icons = {
-      Service.BindReadOnlyPaths = [
-        "-%D/icons"
-        "-%h/.icons"
-        "/run/current-system/sw/share/icons"
-      ];
-    };
-    fonts = {
-      confinement.packages =
-        topLevelConfig.confinement.fonts.systemPackages ++ topLevelConfig.confinement.fonts.confPackages;
-      Service.BindReadOnlyPaths = [
-        "-/etc/fonts"
-        "-%h/.fonts.conf"
-        "-%E/fonts"
-      ];
-    };
-    mime = {
-      Service.BindReadOnlyPaths = [
-        "-%E/mimeapps.list"
-      ];
-    };
-    pipewire = {
-      Service.BindReadOnlyPaths = [
-        "-/run/pipewire"
-        "-%t/pipewire-0"
-      ];
-    };
-    pulse = {
-      Service.BindReadOnlyPaths = [
-        "-/run/pulse"
-        "-%t/pulse"
-      ];
-    };
-    networking = {
-      Unit.After = [
-        "networking.target"
-      ];
-      Service = {
-        RestrictAddressFamilies = lib.optional (config.hardening == "strict") [
-          "AF_INET"
-          "AF_INET6"
-        ];
-        BindReadOnlyPaths = [
-          "/etc/ssl/certs/ca-certificates.crt"
-          "-/etc/ssl/certs/ca-bundle.crt"
-          "-/etc/resolv.conf"
-          "-/etc/nsswitch.conf"
-          "-/etc/host.conf"
-          "-/etc/hosts"
-        ];
-      };
-    };
-    timeZone = {
-      confinement.packages = [ topLevelConfig.confinement.timeZone.package ];
-      Service.BindReadOnlyPaths = [
-        "-/etc/localtime"
-        "-/etc/zoneinfo"
-      ];
-    };
 
-  };
+      wayland = {
+        opt = {
+          enable = mkOption {
+            description = ''
+              wayland socket binding
+            '';
+            type = types.bool;
+            default = cfg.components.gui.enable;
+          };
+        };
+        override = self: {
+          Unit.After = [
+            "networking.target"
+          ];
+          Service.BindReadOnlyPaths = [
+            "%t/wayland-1"
+          ];
+        };
+      };
+
+      pulse = {
+        opt = {
+          enable = mkEnableOption {
+            description = ''
+              pulseaudio binding
+            '';
+          };
+        };
+        override = self: {
+          Service.BindReadOnlyPaths = [
+            "-/run/pulse"
+            "-%t/pulse"
+          ];
+        };
+      };
+
+      pipewire = {
+        opt = {
+          enable = mkEnableOption {
+            description = ''
+              pipewire socket binds
+            '';
+          };
+        };
+        override = self: {
+          Service.BindReadOnlyPaths = [
+            "-/run/pipewire"
+            "-%t/pipewire-0"
+          ];
+        };
+      };
+
+      gtk = {
+        opt = {
+          enable = mkOption {
+            description = ''
+              GTK-related config bindings
+            '';
+            type = types.bool;
+            default = cfg.components.gui.enable;
+          };
+        };
+        override = self: {
+          Service.BindReadOnlyPaths = [
+            "-%E/gtkrc"
+            "-%E/gtk-3.0"
+            "-%E/gtk-4.0"
+          ];
+        };
+      };
+
+      qt = {
+        opt = {
+          enable = mkOption {
+            description = ''
+              QT-related config bindings
+            '';
+            type = types.bool;
+            default = cfg.components.gui.enable;
+          };
+        };
+        override = self: {
+          Service.BindReadOnlyPaths = [
+            "-%E/qt6ct"
+          ];
+        };
+      };
+
+      icons = {
+        opt = {
+          enable = mkOption {
+            description = ''
+              read access to icon directories
+            '';
+            type = types.bool;
+            default = cfg.components.gui.enable;
+          };
+        };
+        override = self: {
+          Service.BindReadOnlyPaths = [
+            "-%D/icons"
+            "-%h/.icons"
+            "/run/current-system/sw/share/icons"
+          ];
+        };
+      };
+
+      fonts = {
+        opt = {
+          enable = mkOption {
+            description = ''
+              font-related config bindings
+            '';
+            type = types.bool;
+            default = cfg.components.gui.enable;
+          };
+        };
+        override = self: {
+          confinement.packages =
+            config.confinement.fonts.systemPackages ++ config.confinement.fonts.confPackages;
+          Service.BindReadOnlyPaths = [
+            "-/etc/fonts"
+            "-%h/.fonts.conf"
+            "-%E/fonts"
+          ];
+        };
+      };
+
+      dbus = {
+        opt = {
+          enable = mkEnableOption {
+            description = ''
+              user dbus binding
+            '';
+          };
+        };
+        override = self: { };
+      };
+
+      networking = {
+        opt = {
+          enable = mkEnableOption {
+            description = ''
+              general IP socket binding and config mounts
+            '';
+          };
+        };
+        override = self: {
+          Unit.After = [
+            "networking.target"
+          ];
+          Service = {
+            RestrictAddressFamilies = lib.optional (cfg.hardening == "strict") [
+              "AF_INET"
+              "AF_INET6"
+            ];
+            BindReadOnlyPaths = [
+              "/etc/ssl/certs/ca-certificates.crt"
+              "-/etc/ssl/certs/ca-bundle.crt"
+              "-/etc/resolv.conf"
+              "-/etc/nsswitch.conf"
+              "-/etc/host.conf"
+              "-/etc/hosts"
+            ];
+          };
+        };
+      };
+
+      timeZone = {
+        opt = {
+          enable = mkEnableOption {
+            description = ''
+              access to timezone information.
+            '';
+          };
+        };
+        override = self: {
+          confinement.packages = [ config.confinement.timeZone.package ];
+          Service.BindReadOnlyPaths = [
+            "-/etc/localtime"
+            "-/etc/zoneinfo"
+          ];
+        };
+      };
+
+      locale = {
+        opt = {
+          enable = mkOption {
+            type = types.bool;
+            default = cfg.components.gui.enable;
+            description = ''
+              Whether to enable access to `locale.conf`.
+            '';
+          };
+        };
+        override = self: {
+          confinement.paths.bindReadOnly = [ "/etc/locale.conf" ];
+        };
+      };
+
+      mime = {
+        opt = {
+          enable = mkOption {
+            description = ''
+              Whether to enable the service being able to see mimeapp configuration
+            '';
+            type = types.bool;
+            default = cfg.components.gui.enable;
+          };
+        };
+        override = self: {
+          Service.BindReadOnlyPaths = [
+            "-%E/mimeapps.list"
+          ];
+        };
+      };
+    };
 in
 {
   options.confinement = {
@@ -399,13 +465,18 @@ in
     services = lib.mkOption {
       type = types.attrsOf (
         types.submodule (
-          { name, config, ... }: {
-            options.components = mkComponentOpts config;
+          { name, config, ... }:
+          {
+            options.components = lib.mapAttrs (name: cmp: cmp.opt) (components name);
 
             config = lib.mkIf config.enable {
-              overrides = lib.filterAttrs (name: _: config.components.${name}.enable == true) (
-                mkComponentCfg config topLevelConfig
-              );
+              overrides =
+                let
+                  # Condense enabled components
+                  filtered = lib.filterAttrs (name: _: config.components.${name}.enable == true) (components name);
+                in
+                # Build the overrides
+                lib.mapAttrs (name: component: component.override config.components.${name}) filtered;
             };
           }
         )
