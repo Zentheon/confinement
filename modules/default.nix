@@ -10,6 +10,7 @@ let
   topLevelConfig = config;
   inherit (lib) types mkOption;
   inherit (types) submodule;
+  inherit (import ./types.nix pkgs) mkPathOpts;
 
   utils = import ./utils.nix pkgs;
 in
@@ -156,7 +157,7 @@ in
             '';
           };
 
-          options.paths = utils.mkPathOpts;
+          options.paths = mkPathOpts;
 
           # Maybe internal?
           options.overrides = mkOption {
@@ -165,7 +166,7 @@ in
                 { name, config, ... }: {
                   options = {
                     confinement = {
-                      paths = utils.mkPathOpts;
+                      paths = mkPathOpts;
                       packages = mkOption { type = types.listOf (types.either types.package types.str); };
                     };
                     Service = mkOption {
@@ -351,6 +352,7 @@ in
     }
   ) config.confinement.services;
 
+  # Service override generation
   config.xdg.configFile = lib.concatMapAttrs (
     name: service:
     lib.concatMapAttrs (
