@@ -356,7 +356,7 @@ in
     lib.concatMapAttrs (
       oName: override:
       let
-        deriv = utils.mkOverride oName override;
+        deriv = utils.mkOverride oName override service.bindEntireStore;
       in
       {
         "systemd/user/${name}.service.d/${deriv.name}".source = builtins.toString deriv;

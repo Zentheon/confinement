@@ -61,7 +61,7 @@ rec {
     overrideDeriv;
 
   mkOverride =
-    name: override:
+    name: override: bindEntireStore:
     let
       filtered = lib.filterAttrs (name: _: name != "confinement") override;
       pathsParsed = {
@@ -78,12 +78,12 @@ rec {
       baseIni = toSystemdIni (lib.recursiveUpdate filtered pathsParsed);
     in
     # Basic override
-    if override.confinement.packages == [ ] then
+    if override.confinement.packages == [ ] || bindEntireStore then
       pkgs.writeTextFile {
         name = "confinement-override-${mkPathSafeName name}.conf";
         text = baseIni;
       }
-    # When a closure is needed
+    # When a closure is needed or `bindEntireStore` is disabled
     else
       mkOverrideWithClosure name override baseIni;
 
