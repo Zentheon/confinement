@@ -265,6 +265,9 @@ in
           PartOf = [
             "${name}.service"
           ];
+          Before = [
+            "${name}.service"
+          ];
         };
         Service = {
           Type = "oneshot";
@@ -273,16 +276,13 @@ in
           ]
           ++ utils.mkPrestartExec name config;
         };
-      };
-      ${name} = {
-        Unit = {
-          After = [
-            "${name}-prestart.service"
-          ];
-          Wants = [
-            "${name}-prestart.service"
+        Install = {
+          RequiredBy = [
+            "${name}.service"
           ];
         };
+      };
+      ${name} = {
         Service = {
           RootDirectory = config.rootDirectory;
           RuntimeDirectory = [ "confinement/%n" ];
