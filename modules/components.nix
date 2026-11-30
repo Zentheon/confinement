@@ -16,32 +16,9 @@ let
       unit = config.systemd.services.${name};
     in
     {
-      basedirs = {
-        opt = {
-          enable = mkEnableOption {
-            description = ''
-              general read/write access to XDG basedir locations within the service, without
-              mounting the real basedirs.
-            '';
-          };
-        };
-        override = self: {
-          confinement.paths.init = [
-            {
-              target = "%E";
-              writable = true;
-            }
-            {
-              target = "%C";
-              writable = true;
-            }
-            {
-              target = "%D";
-              writable = true;
-            }
-          ];
-        };
-      };
+      # ==============
+      # || Hardware ||
+      # ==============
 
       usb = {
         opt = {
@@ -177,36 +154,42 @@ let
         };
       };
 
-      gui = {
+      # =============
+      # || Network ||
+      # =============
+
+      networking = {
         opt = {
           enable = mkEnableOption {
             description = ''
-              binding general GUI application configs and sockets
+              general IP socket binding and config mounts
             '';
-          };
-        };
-        override = self: { };
-      };
-
-      wayland = {
-        opt = {
-          enable = mkOption {
-            description = ''
-              wayland socket binding
-            '';
-            type = types.bool;
-            default = cfg.components.gui.enable;
           };
         };
         override = self: {
           Unit.After = [
             "networking.target"
           ];
-          Service.BindReadOnlyPaths = [
-            "%t/wayland-1"
-          ];
+          Service = {
+            RestrictAddressFamilies = lib.optional (cfg.hardening == "strict") [
+              "AF_INET"
+              "AF_INET6"
+            ];
+            BindReadOnlyPaths = [
+              "/etc/ssl/certs/ca-certificates.crt"
+              "-/etc/ssl/certs/ca-bundle.crt"
+              "-/etc/resolv.conf"
+              "-/etc/nsswitch.conf"
+              "-/etc/host.conf"
+              "-/etc/hosts"
+            ];
+          };
         };
       };
+
+      # ===================
+      # || Streams/Audio ||
+      # ===================
 
       pulse = {
         opt = {
@@ -236,6 +219,41 @@ let
           Service.BindReadOnlyPaths = [
             "-/run/pipewire"
             "-%t/pipewire-0"
+          ];
+        };
+      };
+
+      # =========
+      # || GUI ||
+      # =========
+
+      gui = {
+        opt = {
+          enable = mkEnableOption {
+            description = ''
+              binding general GUI application configs and sockets
+            '';
+          };
+        };
+        override = self: { };
+      };
+
+      wayland = {
+        opt = {
+          enable = mkOption {
+            description = ''
+              wayland socket binding
+            '';
+            type = types.bool;
+            default = cfg.components.gui.enable;
+          };
+        };
+        override = self: {
+          Unit.After = [
+            "graphical.target"
+          ];
+          Service.BindReadOnlyPaths = [
+            "%t/wayland-1"
           ];
         };
       };
@@ -316,6 +334,10 @@ let
         };
       };
 
+      # ==========
+      # || DBus ||
+      # ==========
+
       dbus = {
         opt = {
           enable = mkEnableOption {
@@ -327,34 +349,9 @@ let
         override = self: { };
       };
 
-      networking = {
-        opt = {
-          enable = mkEnableOption {
-            description = ''
-              general IP socket binding and config mounts
-            '';
-          };
-        };
-        override = self: {
-          Unit.After = [
-            "networking.target"
-          ];
-          Service = {
-            RestrictAddressFamilies = lib.optional (cfg.hardening == "strict") [
-              "AF_INET"
-              "AF_INET6"
-            ];
-            BindReadOnlyPaths = [
-              "/etc/ssl/certs/ca-certificates.crt"
-              "-/etc/ssl/certs/ca-bundle.crt"
-              "-/etc/resolv.conf"
-              "-/etc/nsswitch.conf"
-              "-/etc/host.conf"
-              "-/etc/hosts"
-            ];
-          };
-        };
-      };
+      # ============
+      # || System ||
+      # ============
 
       timeZone = {
         opt = {
@@ -385,6 +382,37 @@ let
         };
         override = self: {
           confinement.paths.bindReadOnly = [ "/etc/locale.conf" ];
+        };
+      };
+
+      # =========
+      # || XDG ||
+      # =========
+
+      basedirs = {
+        opt = {
+          enable = mkEnableOption {
+            description = ''
+              general read/write access to XDG basedir locations within the service, without
+              mounting the real basedirs.
+            '';
+          };
+        };
+        override = self: {
+          confinement.paths.init = [
+            {
+              target = "%E";
+              writable = true;
+            }
+            {
+              target = "%C";
+              writable = true;
+            }
+            {
+              target = "%D";
+              writable = true;
+            }
+          ];
         };
       };
 
