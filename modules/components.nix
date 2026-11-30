@@ -7,7 +7,14 @@
 let
   # topLevelConfig = config;
 
-  inherit (lib) types mkOption mkEnableOption;
+  inherit (lib)
+    types
+    mkOption
+    mkEnableOption
+    optional
+    optionals
+    ;
+  inherit (types) bool package;
 
   components =
     name:
@@ -30,7 +37,7 @@ let
         };
         override = self: {
           Service = {
-            RestrictAddressFamilies = lib.optional (cfg.hardening == "strict") [ "AF_NETLINK" ];
+            RestrictAddressFamilies = optional (cfg.hardening == "strict") [ "AF_NETLINK" ];
             PrivateDevices = false;
             DeviceAllow = [
               "/dev/bus/usb"
@@ -41,7 +48,7 @@ let
 
       graphics = {
         opt = {
-          enable = lib.mkEnableOption {
+          enable = mkEnableOption {
             description = ''
               hardware accelerated graphics drivers.
 
@@ -51,29 +58,29 @@ let
             '';
           };
 
-          enable32Bit = lib.mkEnableOption {
+          enable32Bit = mkEnableOption {
             description = ''
               32-bit drivers on 64-bit systems, for 32-bit application emulation (such as Wine).
             '';
           };
 
-          package = lib.mkOption {
+          package = mkOption {
             description = ''
               The package that provides the default driver set.
             '';
-            type = types.package;
+            type = package;
             default = config.confinement.graphics.package;
           };
 
-          package32 = lib.mkOption {
+          package32 = mkOption {
             description = ''
               The package that provides the 32-bit driver set.
             '';
-            type = types.package;
+            type = package;
             default = config.confinement.graphics.package32;
           };
 
-          extraPackages = lib.mkOption {
+          extraPackages = mkOption {
             description = ''
               Additional packages to add to the default graphics driver lookup path.
               This can be used to add OpenCL drivers, VA-API/VDPAU drivers, etc.
@@ -82,12 +89,12 @@ let
               intel-media-driver supports hardware Broadwell (2014) or newer. Older hardware should use the mostly unmaintained intel-vaapi-driver driver.
               :::
             '';
-            type = lib.types.listOf lib.types.package;
+            type = lib.types.listOf package;
             default = [ ];
             example = lib.literalExpression "with pkgs; [ intel-media-driver intel-ocl intel-vaapi-driver ]";
           };
 
-          extraPackages32 = lib.mkOption {
+          extraPackages32 = mkOption {
             description = ''
               Additional packages to add to 32-bit graphics driver lookup path on 64-bit systems.
               Used when {option}`enable32Bit` is set. This can be used to add OpenCL drivers, VA-API/VDPAU drivers, etc.
@@ -96,24 +103,24 @@ let
               intel-media-driver supports hardware Broadwell (2014) or newer. Older hardware should use the mostly unmaintained intel-vaapi-driver driver.
               :::
             '';
-            type = lib.types.listOf lib.types.package;
+            type = lib.types.listOf package;
             default = [ ];
             example = lib.literalExpression "with pkgs.pkgsi686Linux; [ intel-media-driver intel-vaapi-driver ]";
           };
 
-          packages = lib.mkOption {
+          packages = mkOption {
             description = ''
               complete list of graphical packages to use in the built env.
             '';
-            type = lib.types.listOf lib.types.package;
+            type = lib.types.listOf package;
             default = [ ];
           };
         };
         override =
           self:
           let
-            graphicsPackages = lib.optionals self.enable ([ self.package ] ++ self.extraPackages);
-            graphicsPackages32 = lib.optionals self.enable32Bit ([ self.package32 ] ++ self.extraPackages32);
+            graphicsPackages = optionals self.enable ([ self.package ] ++ self.extraPackages);
+            graphicsPackages32 = optionals self.enable32Bit ([ self.package32 ] ++ self.extraPackages32);
 
             driversEnv = pkgs.buildEnv {
               name = "graphics-drivers";
@@ -127,8 +134,8 @@ let
           {
             confinement.packages = graphicsPackages ++ graphicsPackages32;
             Service.BindReadOnlyPaths =
-              lib.optional cfg.components.graphics.enable "${driversEnv}:/run/opengl-driver"
-              ++ lib.optional cfg.components.graphics.enable32Bit "${driversEnv32}:/run/opengl-driver32";
+              optional cfg.components.graphics.enable "${driversEnv}:/run/opengl-driver"
+              ++ optional cfg.components.graphics.enable32Bit "${driversEnv32}:/run/opengl-driver32";
           };
       };
 
@@ -171,7 +178,7 @@ let
             "networking.target"
           ];
           Service = {
-            RestrictAddressFamilies = lib.optional (cfg.hardening == "strict") [
+            RestrictAddressFamilies = optional (cfg.hardening == "strict") [
               "AF_INET"
               "AF_INET6"
             ];
@@ -244,7 +251,7 @@ let
             description = ''
               wayland socket binding
             '';
-            type = types.bool;
+            type = bool;
             default = cfg.components.gui.enable;
           };
         };
@@ -264,7 +271,7 @@ let
             description = ''
               GTK-related config bindings
             '';
-            type = types.bool;
+            type = bool;
             default = cfg.components.gui.enable;
           };
         };
@@ -283,7 +290,7 @@ let
             description = ''
               QT-related config bindings
             '';
-            type = types.bool;
+            type = bool;
             default = cfg.components.gui.enable;
           };
         };
@@ -300,7 +307,7 @@ let
             description = ''
               read access to icon directories
             '';
-            type = types.bool;
+            type = bool;
             default = cfg.components.gui.enable;
           };
         };
@@ -319,7 +326,7 @@ let
             description = ''
               font-related config bindings
             '';
-            type = types.bool;
+            type = bool;
             default = cfg.components.gui.enable;
           };
         };
@@ -340,13 +347,34 @@ let
 
       dbus = {
         opt = {
-          enable = mkEnableOption {
+          enable = mkOption {
+            type = bool;
+            default = cfg.components.dbus.session.enable || cfg.components.dbus.system.enable;
             description = ''
-              user dbus binding
+              Whether to enable dbus access for the service.
+
+              ::: {.note}
+              This option does nothing by itself, and is `true` when either {option}`session.enable` or {option}`system.enable` are.
+              :::
+            '';
+          };
+          session.enable = mkEnableOption {
+            description = ''
+              access to the session/user dbus.
+            '';
+          };
+          system.enable = mkEnableOption {
+            description = ''
+              access to the system bus socket.
             '';
           };
         };
-        override = self: { };
+        override = self: {
+          Service.BindReadOnlyPaths = (
+            (optional self.session.enable "%t/bus")
+            ++ (optional self.session.enable "/run/dbus/system_bus_socket")
+          );
+        };
       };
 
       # ============
@@ -373,7 +401,7 @@ let
       locale = {
         opt = {
           enable = mkOption {
-            type = types.bool;
+            type = bool;
             default = cfg.components.gui.enable;
             description = ''
               Whether to enable access to `locale.conf`.
@@ -422,7 +450,7 @@ let
             description = ''
               Whether to enable the service being able to see mimeapp configuration
             '';
-            type = types.bool;
+            type = bool;
             default = cfg.components.gui.enable;
           };
         };
@@ -437,7 +465,7 @@ in
 {
   options.confinement = {
     graphics = {
-      enable = lib.mkEnableOption {
+      enable = mkEnableOption {
         description = ''
           hardware accelerated graphics drivers.
 
@@ -448,19 +476,19 @@ in
           acceleration, etc.
         '';
       };
-      package = lib.mkOption {
+      package = mkOption {
         description = ''
           The package that provides the default driver set. Used when {option}`enable` and {option}`useCustomDrivers` are enabled.
         '';
-        type = types.package;
+        type = package;
         default = pkgs.mesa;
       };
 
-      package32 = lib.mkOption {
+      package32 = mkOption {
         description = ''
           The package that provides the 32-bit driver set. Used when {option}`enable32Bit` and {option}`useCustomDrivers` are enabled.
         '';
-        type = types.package;
+        type = package;
         default = pkgs.mesa;
       };
     };
@@ -470,14 +498,14 @@ in
         description = ''
           The existing fonts from the NixOS system. (Has to be manually supplied when standalone...)
         '';
-        type = types.listOf types.package;
+        type = types.listOf package;
         default = [ ];
       };
       confPackages = mkOption {
         description = ''
           The fontconfig packages from the system. (Has to be manually supplied when standalone...)
         '';
-        type = types.listOf types.package;
+        type = types.listOf package;
         default = [ ];
       };
     };
@@ -486,11 +514,11 @@ in
       description = ''
         The tzdata package to use.
       '';
-      type = types.package;
+      type = package;
       default = pkgs.tzdata;
     };
 
-    services = lib.mkOption {
+    services = mkOption {
       type = types.attrsOf (
         types.submodule (
           { name, config, ... }:
@@ -524,7 +552,7 @@ in
           + " service '${name}' is enabled in conjunction with"
           + " 'confinement.enable'";
       in
-      lib.optionals cfg.confinement.enable or false [
+      optionals cfg.confinement.enable or false [
         {
           assertion = graphics.enable32Bit -> pkgs.stdenv.hostPlatform.isx86_64;
           message = "${whatOpt "enable32Bit"} is only supported on an x86_64 system.";
