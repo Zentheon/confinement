@@ -59,74 +59,6 @@ in
             '';
           };
 
-          options.packages = lib.mkOption {
-            type = types.listOf (types.either types.str types.package);
-            default = [ ];
-            description =
-              let
-                mkScOption = optName: "{option}`Service.${optName}`";
-              in
-              ''
-                Additional packages or strings with context to add to the closure of
-                the chroot. By default, this includes all the packages from the
-                ${
-                  lib.concatMapStringsSep ", " mkScOption [
-                    "ExecReload"
-                    "ExecStartPost"
-                    "ExecStartPre"
-                    "ExecStop"
-                    "ExecStopPost"
-                  ]
-                } and ${mkScOption "ExecStart"} options. If you want to have all the
-                dependencies of this systemd unit, you can use
-                {option}`confinement.fullUnit`.
-
-                ::: {.note}
-                The store paths listed in {option}`path` are
-                **not** included in the closure as
-                well as paths from other options except those listed
-                above.
-                :::
-              '';
-          };
-
-          options.hardening = lib.mkOption {
-            description = ''
-              basic hardening settings.
-
-              Many of these options are either redundant (due to the chroot or other related settings)
-              or don't have a significant impact, but will add more green to the output of
-              `systemd-analyze security <unit name>`
-
-              Certain options that do tend to cause breakage (such as `MemoryDenyWriteExecute` when `strict`) should
-              be disabled explicitly.
-
-              ::: {.note}
-              Some hardening-related settings are already implied by confinement itself, and `confinement.mode`.
-              :::
-            '';
-            type = types.enum [
-              "default"
-              "strict"
-            ];
-            default = "default";
-          };
-
-          options.shPackage = lib.mkOption {
-            type = types.nullOr types.package;
-            # should find actual default
-            # toplevelConfig.environment.binsh;
-            default = pkgs.bash;
-            description = ''
-              The program to make available as {file}`/bin/sh` inside
-              the chroot. If this is set to `null`, no
-              {file}`/bin/sh` is provided at all.
-
-              This is useful for some applications, which for example use the
-              {manpage}`system(3)` library function to execute commands.
-            '';
-          };
-
           options.mode = lib.mkOption {
             type = types.enum [
               "full-apivfs"
@@ -157,7 +89,75 @@ in
             '';
           };
 
+          options.hardening = lib.mkOption {
+            description = ''
+              basic hardening settings.
+
+              Many of these options are either redundant (due to the chroot or other related settings)
+              or don't have a significant impact, but will add more green to the output of
+              `systemd-analyze security <unit name>`
+
+              Certain options that do tend to cause breakage (such as `MemoryDenyWriteExecute` when `strict`) should
+              be disabled explicitly.
+
+              ::: {.note}
+              Some hardening-related settings are already implied by confinement itself, and `confinement.mode`.
+              :::
+            '';
+            type = types.enum [
+              "default"
+              "strict"
+            ];
+            default = "default";
+          };
+
           options.paths = mkPathOpts;
+
+          options.shPackage = lib.mkOption {
+            type = types.nullOr types.package;
+            # should find actual default
+            # toplevelConfig.environment.binsh;
+            default = pkgs.bash;
+            description = ''
+              The program to make available as {file}`/bin/sh` inside
+              the chroot. If this is set to `null`, no
+              {file}`/bin/sh` is provided at all.
+
+              This is useful for some applications, which for example use the
+              {manpage}`system(3)` library function to execute commands.
+            '';
+          };
+
+          options.packages = lib.mkOption {
+            type = types.listOf (types.either types.str types.package);
+            default = [ ];
+            description =
+              let
+                mkScOption = optName: "{option}`Service.${optName}`";
+              in
+              ''
+                Additional packages or strings with context to add to the closure of
+                the chroot. By default, this includes all the packages from the
+                ${
+                  lib.concatMapStringsSep ", " mkScOption [
+                    "ExecReload"
+                    "ExecStartPost"
+                    "ExecStartPre"
+                    "ExecStop"
+                    "ExecStopPost"
+                  ]
+                } and ${mkScOption "ExecStart"} options. If you want to have all the
+                dependencies of this systemd unit, you can use
+                {option}`confinement.fullUnit`.
+
+                ::: {.note}
+                The store paths listed in {option}`path` are
+                **not** included in the closure as
+                well as paths from other options except those listed
+                above.
+                :::
+              '';
+          };
 
           # Maybe internal?
           options.overrides = mkOption {

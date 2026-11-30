@@ -12,6 +12,10 @@ rec {
     ;
   inherit (types) submodule;
 
+  # ============
+  # || Common ||
+  # ============
+
   mkPathSafeName = lib.replaceStrings [ "@" ":" "\\" "[" "]" ] [ "-" "-" "-" "" "" ];
 
   toSystemdIni = lib.generators.toINI {
@@ -24,9 +28,9 @@ rec {
       "${key}=${value'}";
   };
 
-  parsePreStartBinds = paths: [
-
-  ];
+  # ===============
+  # || Overrides ||
+  # ===============
 
   mkOverrideWithClosure =
     name: override: baseIni:
@@ -87,6 +91,10 @@ rec {
     else
       mkOverrideWithClosure name override baseIni;
 
+  # ===========
+  # || Paths ||
+  # ===========
+
   mkBindPaths =
     name: paths:
     lib.map (
@@ -108,6 +116,10 @@ rec {
         (builtins.toString path.target)
       ])
     ) (lib.filter (path: path.writable) paths);
+
+  # ==============
+  # || Prestart ||
+  # ==============
 
   mkPrestartExec =
     name: config:
