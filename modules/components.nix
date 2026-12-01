@@ -381,12 +381,29 @@ let
       # || System ||
       # ============
 
-      timeZone = {
+      systemInfo = {
         opt = {
           enable = mkEnableOption {
             description = ''
-              access to timezone information.
+              access to mostly benign system information like locale and OS type.
             '';
+          };
+        };
+        override = self: {
+          Service.BindReadOnlyPaths = [
+            "-/etc/os-release"
+          ];
+        };
+      };
+
+      timeZone = {
+        opt = {
+          enable = mkOption {
+            description = ''
+              Whether to enable access to timezone information.
+            '';
+            type = bool;
+            default = cfg.components.systemInfo.enable;
           };
         };
         override = self: {
@@ -402,7 +419,7 @@ let
         opt = {
           enable = mkOption {
             type = bool;
-            default = cfg.components.gui.enable;
+            default = cfg.components.systemInfo.enable;
             description = ''
               Whether to enable access to `locale.conf`.
             '';
