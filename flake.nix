@@ -52,7 +52,7 @@
       };
 
       nixosModules = {
-        confinement = import ./nixos.nix {
+        indev = import ./nixos.nix {
           # inherit self home-manager;
           compat = {
             confRoot = config: lib.attrByPath [ "confinement" "services" ] { } config;
@@ -60,6 +60,7 @@
             unitKey = "unitConfig";
           };
         };
+        confinement = lib.throw "Sorry, the NixOS module is not yet implemented!";
         nixosModule = self.nixosModules.confinement;
         nixosModules.home-manager.confinement = self.homeModules.confinement;
         default = self.nixosModules.confinement;
