@@ -14,7 +14,7 @@ Only a home-manager module is provided at the moment. NixOS soon:tm:
 Add to your flake inputs:
 ```nix
   confinement = {
-    url = "github:Zentheon/confinement";
+    url = "git+https://tangled.org/zentheon.tngl.sh/confinement";
     inputs = {
       nixpkgs.follows = "nixpkgs";
     };
