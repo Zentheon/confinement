@@ -157,6 +157,7 @@ let
             DeviceAllow = [
               "/dev/dri"
             ];
+            PassEnvironment = [ "AMD_VULKAN_ICD" ];
           };
         };
       };
@@ -206,6 +207,9 @@ let
           Service = {
             BindReadOnlyPaths = [
               "-%t/ssh-agent"
+            ];
+            PassEnvironment = [
+              "SSH_AUTH_SOCK"
             ];
           };
         };
@@ -276,9 +280,16 @@ let
           Unit.After = [
             "graphical.target"
           ];
-          Service.BindReadOnlyPaths = [
-            "%t/wayland-1"
-          ];
+          Service = {
+            BindReadOnlyPaths = [
+              "%t/wayland-1"
+            ];
+            PassEnvironment = [
+              "XCURSOR_SIZE"
+              "DISPLAY"
+              "WAYLAND_DISPLAY"
+            ];
+          };
         };
       };
 
@@ -293,11 +304,16 @@ let
           };
         };
         override = self: {
-          Service.BindReadOnlyPaths = [
-            "-%E/gtkrc"
-            "-%E/gtk-3.0"
-            "-%E/gtk-4.0"
-          ];
+          Service = {
+            BindReadOnlyPaths = [
+              "-%E/gtkrc"
+              "-%E/gtk-3.0"
+              "-%E/gtk-4.0"
+            ];
+            PassEnvironment = [
+              "GTK_PATH"
+            ];
+          };
         };
       };
 
@@ -312,9 +328,16 @@ let
           };
         };
         override = self: {
-          Service.BindReadOnlyPaths = [
-            "-%E/qt6ct"
-          ];
+          Service = {
+            BindReadOnlyPaths = [
+              "-%E/qt6ct"
+            ];
+            PassEnvironment = [
+              "QT_QPA_PLATFORM"
+              "QT_QPA_PLATFORMTHEME"
+              "QT_QPA_PLATFORMTHEME_QT6"
+            ];
+          };
         };
       };
 
@@ -387,10 +410,13 @@ let
           };
         };
         override = self: {
-          Service.BindReadOnlyPaths = (
-            (optional self.session.enable "%t/bus")
-            ++ (optional self.session.enable "/run/dbus/system_bus_socket")
-          );
+          Service = {
+            BindReadOnlyPaths = (
+              (optional self.session.enable "%t/bus")
+              ++ (optional self.session.enable "/run/dbus/system_bus_socket")
+            );
+            PassEnvironment = (optional self.session.enable "DBUS_SESSION_BUS_ADDRESS");
+          };
         };
       };
 
@@ -423,13 +449,23 @@ let
             default = cfg.components.systemInfo.enable;
           };
         };
-        override = self: {
-          confinement.packages = [ config.confinement.timeZone.package ];
-          Service.BindReadOnlyPaths = [
-            "-/etc/localtime"
-            "-/etc/zoneinfo"
-          ];
-        };
+        override =
+          self:
+          let
+            pkg = config.confinement.timeZone.package;
+          in
+          {
+            confinement.packages = [ pkg ];
+            Service = {
+              BindReadOnlyPaths = [
+                "-/etc/localtime"
+                "-/etc/zoneinfo"
+              ];
+              Environment = {
+                TZDIR = "${pkg}/share/zoneinfo";
+              };
+            };
+          };
       };
 
       locale = {
@@ -444,6 +480,11 @@ let
         };
         override = self: {
           confinement.paths.bindReadOnly = [ "/etc/locale.conf" ];
+          Service = {
+            PassEnvironment = [
+              "LOCALE_ARCHIVE"
+            ];
+          };
         };
       };
 
@@ -475,6 +516,14 @@ let
               writable = true;
             }
           ];
+          Service = {
+            PassEnvironment = [
+              "XDG_DATA_DIRS"
+              "XDG_DATA_HOME"
+              "XDG_CACHE_HOME"
+              "XDG_CONFIG_DIRS"
+            ];
+          };
         };
       };
 

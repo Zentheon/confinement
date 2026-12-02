@@ -9,6 +9,7 @@ rec {
     mkOption
     mkEnableOption
     concatLists
+    mapAttrsToList
     ;
   inherit (types) submodule;
 
@@ -23,7 +24,13 @@ rec {
     mkKeyValue =
       key: value:
       let
-        value' = if lib.isBool value then (if value then "true" else "false") else toString value;
+        value' =
+          if lib.isBool value then
+            (if value then "true" else "false")
+          else if lib.isAttrs value then
+            toString (mapAttrsToList (key: value: "${key}=${value}") value)
+          else
+            toString value;
       in
       "${key}=${value'}";
   };

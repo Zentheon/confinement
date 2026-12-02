@@ -8,7 +8,7 @@
 
 let
   topLevelConfig = config;
-  inherit (lib) types mkOption;
+  inherit (lib) types mkOption mkEnableOption;
   inherit (types) submodule;
   inherit (import ./types.nix pkgs) mkPathOpts;
 
@@ -19,18 +19,18 @@ in
     ./components.nix
   ];
 
-  options.confinement.services = lib.mkOption {
+  options.confinement.services = mkOption {
     type = types.attrsOf (
       types.submodule (
         { name, config, ... }: {
-          options.enable = lib.mkEnableOption {
+          options.enable = mkEnableOption {
             description = ''
               bind-mounting all the required runtime store paths for this service into a
               `tmpfs`-based {manpage}`chroot(2)`.
             '';
           };
 
-          options.rootDirectory = lib.mkOption {
+          options.rootDirectory = mkOption {
             description = ''
               The path that will be the used as the service's chroot.
             '';
@@ -38,13 +38,13 @@ in
             default = "%t/confinement/${name}.service";
           };
 
-          options.bindEntireStore = lib.mkEnableOption {
+          options.bindEntireStore = mkEnableOption {
             description = ''
               mounting the entire Nix store into the service's chroot. Useful for debugging, or when some sort of tty is exposed.
             '';
           };
 
-          options.fullUnit = lib.mkEnableOption {
+          options.fullUnit = mkEnableOption {
             description = ''
               the inclusion of all closures present in the systemd unit file into the
               chroot, instead of just the dependencies for the executables.
@@ -59,7 +59,7 @@ in
             '';
           };
 
-          options.mode = lib.mkOption {
+          options.mode = mkOption {
             type = types.enum [
               "full-apivfs"
               "chroot-only"
@@ -89,7 +89,7 @@ in
             '';
           };
 
-          options.hardening = lib.mkOption {
+          options.hardening = mkOption {
             description = ''
               basic hardening settings.
 
@@ -113,7 +113,7 @@ in
 
           options.paths = mkPathOpts;
 
-          options.shPackage = lib.mkOption {
+          options.shPackage = mkOption {
             type = types.nullOr types.package;
             # should find actual default
             # toplevelConfig.environment.binsh;
@@ -128,7 +128,7 @@ in
             '';
           };
 
-          options.packages = lib.mkOption {
+          options.packages = mkOption {
             type = types.listOf (types.either types.str types.package);
             default = [ ];
             description =
