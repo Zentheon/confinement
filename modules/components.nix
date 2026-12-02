@@ -194,6 +194,23 @@ let
         };
       };
 
+      ssh-agent = {
+        opt = {
+          enable = mkEnableOption {
+            description = ''
+              general IP socket binding and config mounts
+            '';
+          };
+        };
+        override = self: {
+          Service = {
+            BindReadOnlyPaths = [
+              "-%t/ssh-agent"
+            ];
+          };
+        };
+      };
+
       # ===================
       # || Streams/Audio ||
       # ===================
