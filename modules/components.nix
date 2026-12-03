@@ -293,6 +293,36 @@ let
         };
       };
 
+      xorg = {
+        opt = {
+          enable = mkOption {
+            description = ''
+              giving the service access to the X11 instance.
+
+              ::: {.note}
+              exposing X11 itself isn't very safe. If on Wayland, prefer xwayland-satellite (todo)
+              :::
+            '';
+            type = bool;
+            default = false;
+          };
+        };
+        override = self: {
+          Unit.After = [
+            "graphical.target"
+          ];
+          Service = {
+            BindReadOnlyPaths = [
+              "/tmp/.X11-unix"
+            ];
+            PassEnvironment = [
+              "XCURSOR_SIZE"
+              "DISPLAY"
+            ];
+          };
+        };
+      };
+
       gtk = {
         opt = {
           enable = mkOption {
