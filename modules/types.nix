@@ -10,20 +10,28 @@ rec {
     mkEnableOption
     concatLists
     ;
-  inherit (types) submodule;
+  inherit (types)
+    nullOr
+    listOf
+    coercedTo
+    bool
+    str
+    enum
+    submodule
+    ;
 
   pathEntry = submodule [
     {
       options = {
-        source = lib.mkOption {
-          type = types.nullOr types.str;
+        source = mkOption {
+          type = nullOr str;
           default = null;
           description = ''
             Source path on the host.
           '';
         };
-        target = lib.mkOption {
-          type = types.nullOr types.str;
+        target = mkOption {
+          type = nullOr str;
           default = null;
           description = ''
             Target location within the confined service's chroot
@@ -34,15 +42,15 @@ rec {
           '';
         };
         parentDirectory = ""; # TODO
-        init = lib.mkOption {
-          type = types.bool;
+        init = mkOption {
+          type = bool;
           default = true;
           description = ''
             Attempt to initialize path before service start.
           '';
         };
-        type = lib.mkOption {
-          type = types.enum [
+        type = mkOption {
+          type = enum [
             "directory"
             "file"
           ];
@@ -51,22 +59,22 @@ rec {
             What kind of file this is.
           '';
         };
-        writable = lib.mkOption {
-          type = types.bool;
+        writable = mkOption {
+          type = bool;
           default = false;
           description = ''
             Whether the service is allowed to write to this path.
           '';
         };
-        failable = lib.mkOption {
-          type = types.bool;
+        failable = mkOption {
+          type = bool;
           default = true;
           description = ''
             If the file is allowed to be missing or otherwise unavailable when the service starts.
           '';
         };
-        parents = lib.mkOption {
-          type = types.bool;
+        parents = mkOption {
+          type = bool;
           default = true;
           description = ''
             Whether to also create the parent directories of the path.
@@ -77,8 +85,8 @@ rec {
   ];
 
   mkPathOpts = {
-    init = lib.mkOption {
-      type = types.listOf (types.coercedTo types.str (p: { target = p; }) pathEntry);
+    init = mkOption {
+      type = listOf (coercedTo str (p: { target = p; }) pathEntry);
       default = [ ];
       example = [
         "%E"
@@ -92,8 +100,8 @@ rec {
         :::
       '';
     };
-    bindReadOnly = lib.mkOption {
-      type = types.listOf (types.coercedTo types.str (p: { source = p; }) pathEntry);
+    bindReadOnly = mkOption {
+      type = listOf (coercedTo str (p: { source = p; }) pathEntry);
       default = [ ];
       example = [
         "%h/documents"
@@ -102,8 +110,8 @@ rec {
         `BindReadOnlyPaths` `[Service]` option, but also created before service start
       '';
     };
-    bind = lib.mkOption {
-      type = types.listOf (types.coercedTo types.str (p: { source = p; }) pathEntry);
+    bind = mkOption {
+      type = listOf (coercedTo str (p: { source = p; }) pathEntry);
       default = [ ];
       example = [
         "%h/documents"

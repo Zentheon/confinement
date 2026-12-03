@@ -13,14 +13,20 @@ let
     mkEnableOption
     optional
     optionals
+    concatLists
     ;
-  inherit (types) bool package;
+  inherit (types)
+    listOf
+    bool
+    str
+    package
+    ;
 
   components =
     name:
     let
       cfg = config.confinement.services.${name};
-      unit = config.systemd.services.${name};
+      # unit = config.systemd.services.${name};
     in
     {
       # ==============
@@ -89,7 +95,7 @@ let
               intel-media-driver supports hardware Broadwell (2014) or newer. Older hardware should use the mostly unmaintained intel-vaapi-driver driver.
               :::
             '';
-            type = lib.types.listOf package;
+            type = listOf package;
             default = [ ];
             example = lib.literalExpression "with pkgs; [ intel-media-driver intel-ocl intel-vaapi-driver ]";
           };
@@ -103,7 +109,7 @@ let
               intel-media-driver supports hardware Broadwell (2014) or newer. Older hardware should use the mostly unmaintained intel-vaapi-driver driver.
               :::
             '';
-            type = lib.types.listOf package;
+            type = listOf package;
             default = [ ];
             example = lib.literalExpression "with pkgs.pkgsi686Linux; [ intel-media-driver intel-vaapi-driver ]";
           };
@@ -112,7 +118,7 @@ let
             description = ''
               complete list of graphical packages to use in the built env.
             '';
-            type = lib.types.listOf package;
+            type = listOf package;
             default = [ ];
           };
         };
@@ -206,7 +212,7 @@ let
             description = ''
               Path pointing to the ssh agent socket.
             '';
-            type = types.str;
+            type = str;
             default = "%t/ssh-agent";
           };
         };
@@ -658,7 +664,7 @@ in
     };
   };
 
-  config.assertions = lib.concatLists (
+  config.assertions = concatLists (
     lib.mapAttrsToList (
       name: cfg:
       let

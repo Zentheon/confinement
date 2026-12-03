@@ -8,11 +8,39 @@
 
 let
   topLevelConfig = config;
-  inherit (lib) types mkOption mkEnableOption;
-  inherit (types) submodule;
+  inherit (builtins) toString;
+  inherit (lib)
+    types
+    mkOption
+    mkEnableOption
+    optional
+    optionals
+    optionalAttrs
+    mkIf
+    getExe
+    concatLists
+    concatMapAttrs
+    ;
+  inherit (types)
+    nullOr
+    listOf
+    attrsOf
+    either
+    str
+    anything
+    enum
+    package
+    submodule
+    ;
   inherit (import ./types.nix pkgs) mkPathOpts;
 
-  utils = import ./utils.nix pkgs;
+  inherit (import ./utils.nix pkgs)
+    defaultTrue
+    mkPrestartExec
+    mkBindPaths
+    mkReadWritePaths
+    mkOverride
+    ;
 in
 {
   imports = [
@@ -20,8 +48,8 @@ in
   ];
 
   options.confinement.services = mkOption {
-    type = types.attrsOf (
-      types.submodule (
+    type = attrsOf (
+      submodule (
         { name, config, ... }: {
           options.enable = mkEnableOption {
             description = ''
@@ -34,7 +62,7 @@ in
             description = ''
               The path that will be the used as the service's chroot.
             '';
-            type = types.str;
+            type = str;
             default = "%t/confinement/${name}.service";
           };
 
@@ -60,7 +88,7 @@ in
           };
 
           options.mode = mkOption {
-            type = types.enum [
+            type = enum [
               "full-apivfs"
               "chroot-only"
             ];
@@ -104,7 +132,7 @@ in
               Some hardening-related settings are already implied by confinement itself, and `confinement.mode`.
               :::
             '';
-            type = types.enum [
+            type = enum [
               "default"
               "strict"
             ];
@@ -114,7 +142,7 @@ in
           options.paths = mkPathOpts;
 
           options.shPackage = mkOption {
-            type = types.nullOr types.package;
+            type = nullOr package;
             # should find actual default
             # toplevelConfig.environment.binsh;
             default = pkgs.bash;
@@ -129,7 +157,7 @@ in
           };
 
           options.packages = mkOption {
-            type = types.listOf (types.either types.str types.package);
+            type = listOf (either str package);
             default = [ ];
             description =
               let
@@ -161,24 +189,24 @@ in
 
           # Maybe internal?
           options.overrides = mkOption {
-            type = types.attrsOf (
-              types.submodule (
+            type = attrsOf (
+              submodule (
                 { name, config, ... }: {
                   options = {
                     confinement = {
                       paths = mkPathOpts;
-                      packages = mkOption { type = types.listOf (types.either types.package types.str); };
+                      packages = mkOption { type = listOf (either package str); };
                     };
                     Service = mkOption {
-                      type = types.anything;
+                      type = anything;
                       default = { };
                     };
                     Unit = mkOption {
-                      type = types.anything;
+                      type = anything;
                       default = { };
                     };
                     Install = mkOption {
-                      type = types.anything;
+                      type = anything;
                       default = { };
                     };
                   };
@@ -196,7 +224,7 @@ in
             let
               unit = topLevelConfig.systemd.user.services.${name};
             in
-            lib.mkIf config.enable {
+            mkIf config.enable {
               packages =
                 let
                   execOpts = [
@@ -212,14 +240,14 @@ in
                     let
                       isSet = unit.${compat.serviceKey} ? ${opt};
                     in
-                    lib.flatten (lib.optional (isSet) unit.${compat.serviceKey}.${opt})
+                    lib.flatten (optional (isSet) unit.${compat.serviceKey}.${opt})
                   ) execOpts;
                   unitAttrs = topLevelConfig.systemd.user.units."${name}.service";
                   allPkgs = lib.singleton (builtins.toJSON unitAttrs);
                   unitPkgs = if config.fullUnit then allPkgs else execPkgs;
                 in
-                unitPkgs ++ lib.optional (config.shPackage != null) config.shPackage;
-              overrides = lib.mkIf (!config.bindEntireStore) {
+                unitPkgs ++ optional (config.shPackage != null) config.shPackage;
+              overrides = mkIf (!config.bindEntireStore) {
                 "${name}-closure" = {
                   confinement.packages = config.packages;
                 };
@@ -230,7 +258,7 @@ in
     );
   };
 
-  config.assertions = lib.concatLists (
+  config.assertions = concatLists (
     lib.mapAttrsToList (
       name: cfg:
       let
@@ -240,7 +268,7 @@ in
           + " service '${name}' is enabled in conjunction with"
           + " 'confinement.enable'";
       in
-      lib.optionals cfg.enable [
+      optionals cfg.enable [
         {
           assertion = !config.systemd.user.services.${name}.Service.RootDirectoryStartOnly or false;
           message =
@@ -253,10 +281,10 @@ in
     ) config.confinement.services
   );
 
-  config.systemd.user.services = lib.concatMapAttrs (
+  config.systemd.user.services = concatMapAttrs (
     name: config:
     let
-      unit = topLevelConfig.systemd.user.services.${name};
+      # unit = topLevelConfig.systemd.user.services.${name};
       wantsAPIVFS = lib.mkDefault (config.mode == "full-apivfs");
     in
     {
@@ -275,7 +303,7 @@ in
           ExecStart = [
             "${pkgs.coreutils}/bin/mkdir -p ${config.rootDirectory}"
           ]
-          ++ utils.mkPrestartExec name config;
+          ++ mkPrestartExec name config;
         };
         Install = {
           RequiredBy = [
@@ -294,18 +322,18 @@ in
           # so disable them unless PrivateTmp=true is explicitely set.
           #
           # note: DynamicUser is incompatible with user services
-          # ++ lib.optionals (!unit.Service.PrivateTmp) [ #FIXME: infinite recursion
+          # ++ optionals (!unit.Service.PrivateTmp) [ #FIXME: infinite recursion
           #   "-+/tmp"
           #   "-+/var/tmp"
           # ]
           ;
 
-          ReadWritePaths = utils.mkReadWritePaths name config.paths.init;
-          BindPaths = utils.mkBindPaths name config.paths.bind;
-          BindReadOnlyPaths = lib.concatLists [
-            (lib.optional (config.shPackage != null) "${lib.getExe config.shPackage}:/bin/sh")
-            (lib.optional (config.bindEntireStore) builtins.storeDir)
-            (utils.mkBindPaths name config.paths.bindReadOnly)
+          ReadWritePaths = mkReadWritePaths name config.paths.init;
+          BindPaths = mkBindPaths name config.paths.bind;
+          BindReadOnlyPaths = concatLists [
+            (optional (config.shPackage != null) "${getExe config.shPackage}:/bin/sh")
+            (optional (config.bindEntireStore) builtins.storeDir)
+            (mkBindPaths name config.paths.bindReadOnly)
           ];
 
           # https://github.com/NixOS/nixpkgs/issues/14645 is a future attempt
@@ -322,28 +350,28 @@ in
           MountAPIVFS = wantsAPIVFS;
           PrivateDevices = wantsAPIVFS;
           PrivateTmp = wantsAPIVFS;
-          PrivateMounts = lib.mkDefault true;
+          PrivateMounts = defaultTrue;
           PrivateUsers = wantsAPIVFS;
           ProtectControlGroups = wantsAPIVFS;
           ProtectKernelModules = wantsAPIVFS;
           ProtectKernelTunables = wantsAPIVFS;
         }
-        // lib.optionalAttrs (config.hardening == "strict") {
+        // optionalAttrs (config.hardening == "strict") {
           ReadOnlyPaths = [ "+/" ];
-          RestrictNamespaces = lib.mkDefault true;
-          RestrictRealtime = lib.mkDefault true;
-          RestrictSUIDSGID = lib.mkDefault true;
+          RestrictNamespaces = defaultTrue;
+          RestrictRealtime = defaultTrue;
+          RestrictSUIDSGID = defaultTrue;
           ProcSubset = lib.mkDefault "pid";
-          MemoryDenyWriteExecute = lib.mkDefault true;
+          MemoryDenyWriteExecute = defaultTrue;
           ProtectHome = lib.mkDefault "read-only";
-          ProtectClock = lib.mkDefault true;
-          ProtectHostname = lib.mkDefault true;
-          ProtectKernelLogs = lib.mkDefault true;
+          ProtectClock = defaultTrue;
+          ProtectHostname = defaultTrue;
+          ProtectKernelLogs = defaultTrue;
           ProtectProc = lib.mkDefault "invisible";
           ProtectSystem = lib.mkDefault "strict";
-          LockPersonality = lib.mkDefault true;
-          NoNewPrivileges = lib.mkDefault true;
-          SystemCallArchitectures = lib.mkDefault "native";
+          LockPersonality = defaultTrue;
+          NoNewPrivileges = defaultTrue;
+          SystemCallArchitectures = [ "native" ];
           DevicePolicy = "closed";
 
           SystemCallErrorNumber = lib.mkDefault "EPERM";
@@ -353,15 +381,15 @@ in
   ) config.confinement.services;
 
   # Service override generation
-  config.xdg.configFile = lib.concatMapAttrs (
+  config.xdg.configFile = concatMapAttrs (
     name: service:
-    lib.concatMapAttrs (
+    concatMapAttrs (
       oName: override:
       let
-        deriv = utils.mkOverride oName override service.bindEntireStore;
+        deriv = mkOverride oName override service.bindEntireStore;
       in
       {
-        "systemd/user/${name}.service.d/${deriv.name}".source = builtins.toString deriv;
+        "systemd/user/${name}.service.d/${deriv.name}".source = toString deriv;
       }
     ) service.overrides
   ) config.confinement.services;

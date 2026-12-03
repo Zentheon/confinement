@@ -8,8 +8,11 @@ rec {
     types
     mkOption
     mkEnableOption
+    mkDefault
+    optionalString
     concatLists
     mapAttrsToList
+    replaceStrings
     ;
   inherit (types) submodule;
 
@@ -17,7 +20,9 @@ rec {
   # || Common ||
   # ============
 
-  mkPathSafeName = lib.replaceStrings [ "@" ":" "\\" "[" "]" ] [ "-" "-" "-" "" "" ];
+  mkPathSafeName = replaceStrings [ "@" ":" "\\" "[" "]" ] [ "-" "-" "-" "" "" ];
+
+  defaultTrue = mkDefault true;
 
   toSystemdIni = lib.generators.toINI {
     listsAsDuplicateKeys = true;
@@ -107,9 +112,9 @@ rec {
     lib.map (
       path:
       lib.concatStrings [
-        (lib.optionalString (path.failable) "-")
+        (optionalString (path.failable) "-")
         (builtins.toString path.source)
-        (lib.optionalString (path.target != null) ":${path.target}")
+        (optionalString (path.target != null) ":${path.target}")
       ]
     ) paths;
 
@@ -118,7 +123,7 @@ rec {
     lib.map (
       path:
       (lib.concatStrings [
-        (lib.optionalString (path.failable) "-")
+        (optionalString (path.failable) "-")
         "+"
         (builtins.toString path.target)
       ])
@@ -132,20 +137,20 @@ rec {
     name: config:
     let
       p = config.paths;
-      oInit = concatLists (lib.mapAttrsToList (_: o: o.confinement.paths.init) config.overrides);
-      oBind = concatLists (lib.mapAttrsToList (_: o: o.confinement.paths.bind) config.overrides);
+      oInit = concatLists (mapAttrsToList (_: o: o.confinement.paths.init) config.overrides);
+      oBind = concatLists (mapAttrsToList (_: o: o.confinement.paths.bind) config.overrides);
       oBindReadOnly = concatLists (
-        lib.mapAttrsToList (_: o: o.confinement.paths.bindReadOnly) config.overrides
+        mapAttrsToList (_: o: o.confinement.paths.bindReadOnly) config.overrides
       );
     in
     lib.map (
       path:
       lib.concatStrings [
-        # (lib.optionalString (cfg.failable) "-")
+        # (optionalString (cfg.failable) "-")
         "-${pkgs.coreutils}/bin/mkdir "
-        (lib.optionalString (path.parents) "-p ")
+        (optionalString (path.parents) "-p ")
         # Only initPaths can have a target and no source
-        (lib.optionalString (path.target != null && path.source == null) config.rootDirectory)
+        (optionalString (path.target != null && path.source == null) config.rootDirectory)
         # systemd will take care of creating the target for bind mounts
         # though, it may be slightly friendlier to do that in prestart too?
         (if (path.source != null) then path.source else path.target)
