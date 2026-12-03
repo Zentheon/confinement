@@ -202,15 +202,20 @@ let
               general IP socket binding and config mounts
             '';
           };
+          socket = mkOption {
+            description = ''
+              Path pointing to the ssh agent socket.
+            '';
+            type = types.str;
+            default = "%t/ssh-agent";
+          };
         };
         override = self: {
           Service = {
-            BindReadOnlyPaths = [
-              "-%t/ssh-agent"
-            ];
-            PassEnvironment = [
-              "SSH_AUTH_SOCK"
-            ];
+            BindReadOnlyPaths = [ self.socket ];
+            Environment = {
+              "SSH_AUTH_SOCK" = self.socket;
+            };
           };
         };
       };
